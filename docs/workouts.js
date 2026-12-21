@@ -1,0 +1,190 @@
+// ═════════════════════════════════════════════
+// Workouts as data: Sheet rows, summaries and progress. Nothing here touches the page.
+// ═════════════════════════════════════════════
+const W = (function () {
+	const KG_PER_LB = 0.45359237, KM = { km: 1, mi: 1.609344, m: 0.001 };
+	const SETS = 'Sets', EXERCISES = 'Exercises';
+
+	// The Sheet's columns, with their number formats ('@' is plain text)
+	const SET_COLUMNS = [
+		['Entry ID', '@'], ['Date', 'yyyy-mm-dd'], ['Exercise', '@'], ['Type', '@'], ['Set', '0'],
+		['Weight', 'General'], ['Unit', '@'], ['Weight (kg)', 'General'], ['Reps', '0'], ['Hold (sec)', 'General'],
+		['Time (min)', 'General'], ['Distance', 'General'], ['Distance unit', '@'], ['Intensity', 'General'],
+		['Notes', '@'], ['Logged', '@'],
+	];
+	const EXERCISE_COLUMNS = [['Name', '@'], ['Type', '@'], ['Unit', '@'], ['Video', '@'], ['Description', '@']];
+
+	// The kinds of exercise, in the order they're listed. Bodyweight ones count reps or time held
+	// (their unit is 'reps' or 'time'); Cardio's unit is its distance unit.
+	const TYPES = [['Weights', 'Weights'], ['Bodyweight', 'Bodyweight'], ['Cardio', 'Cardio'], ['Yoga', 'Yoga & stretching']];
+	const BY_NAME = TYPES.slice().sort((a, b) => a[1].localeCompare(b[1]));  // categories in lists, A to Z
+	const typeOf = v => TYPES.some(t => t[0] === v) ? v : 'Weights';
+	const typeName = v => (TYPES.find(t => t[0] === v) || TYPES[0])[1];
+	const timed = e => e.sets.some(s => s.hold !== '' && s.hold !== undefined);  // a Bodyweight workout counted in seconds
+
+	const STARTERS = ['Bench press', 'Bent-over rows', 'Bicep curls', 'Chest fly', 'Deadlifts', 'Goblet squats', 'Lateral raise',
+		'Overhead extensions', 'Overhead press', 'Pullovers', 'Side raise', 'Split squats', 'Wrist curl']
+		.map(name => ({ name, type: 'Weights', unit: '', video: '' }))
+		.concat(BODYWEIGHT_STARTERS())
+		.concat([['Indoor cycling', 'km'], ['Jogging', 'km'], ['Swimming', 'm'], ['Walking', 'km']].map(([name, unit]) => ({ name, type: 'Cardio', unit, video: '' })))
+		.concat([{ name: 'Yoga', type: 'Yoga', unit: '', video: '' }]);
+	function BODYWEIGHT_STARTERS() {
+		return [['Crunches', 'reps'], ['Plank', 'time'], ['Push-ups', 'reps'], ['Sit-ups', 'reps']].map(([name, unit]) => ({ name, type: 'Bodyweight', unit, video: '' }));
+	}
+
+	const num = v => {
+		const s = String(v === null || v === undefined ? '' : v).trim().replace(',', '.');
+		if (s === '') return '';
+		const n = Number(s);
+		return Number.isFinite(n) ? n : '';
+	};
+	const round = (n, places = 2) => Math.round(n * 10 ** places) / 10 ** places;
+	const fmt = n => n === '' ? '' : String(round(n, 2));
+	const kg = (weight, unit) => unit === 'lb' ? weight * KG_PER_LB : weight;
+	const inUnit = (weightKg, unit) => unit === 'lb' ? weightKg / KG_PER_LB : weightKg;
+
+	// ── To and from the Sheet ────────────────────
+
+	function rows(entry) {
+		return entry.sets.map((s, i) => {
+			const t = entry.type, w = t === 'Weights' ? s.weight : '', d = t === 'Cardio' ? s.distance : '';
+			const has = v => v === undefined ? '' : v;
+			return [entry.id, entry.date, entry.exercise, t, i + 1,
+				w, w === '' ? '' : s.unit, w === '' ? '' : round(kg(w, s.unit)), t === 'Weights' || t === 'Bodyweight' ? has(s.reps) : '', t === 'Bodyweight' ? has(s.hold) : '',
+				t === 'Cardio' || t === 'Yoga' ? has(s.duration) : '', d, d === '' ? '' : s.distUnit, t === 'Cardio' ? has(s.intensity) : '',
+				i === 0 ? entry.notes : '', entry.logged];
+		});
+	}
+
+	function fromTable(table) {
+		const entries = {};
+		if (!table || !table.rows) return entries;
+		const at = {};
+		table.headers.forEach((name, i) => { at[name] = i; });
+		const get = (row, name) => at[name] === undefined ? '' : row[at[name]];
+		for (const row of table.rows) {
+			const id = String(get(row, 'Entry ID')).trim();
+			if (!id) continue;
+			const e = entries[id] || (entries[id] = {
+				id, date: String(get(row, 'Date')).slice(0, 10), exercise: String(get(row, 'Exercise')),
+				type: typeOf(get(row, 'Type')), notes: '', logged: String(get(row, 'Logged')), sets: [],
+			});
+			if (!e.notes && get(row, 'Notes') !== '') e.notes = String(get(row, 'Notes'));
+			const unit = get(row, 'Unit') === 'lb' ? 'lb' : 'kg', distUnit = String(get(row, 'Distance unit'));
+			e.sets.push({
+				n: num(get(row, 'Set')) || e.sets.length + 1,
+				weight: num(get(row, 'Weight')), unit, reps: num(get(row, 'Reps')), hold: num(get(row, 'Hold (sec)')),
+				duration: num(get(row, 'Time (min)')), intensity: num(get(row, 'Intensity')),
+				distance: num(get(row, 'Distance')), distUnit: KM[distUnit] ? distUnit : 'km',
+			});
+		}
+		for (const e of Object.values(entries)) {
+			e.sets.sort((a, b) => a.n - b.n);
+			e.sets.forEach(s => { delete s.n; });
+		}
+		return entries;
+	}
+
+	function exercisesFrom(table) {
+		if (!table || !table.rows) return [];
+		const i = name => table.headers.indexOf(name), seen = new Set(), list = [];
+		for (const row of table.rows) {
+			const name = String(row[i('Name')] === undefined ? '' : row[i('Name')]).trim();
+			if (!name || seen.has(name.toLowerCase())) continue;
+			seen.add(name.toLowerCase());
+			const type = typeOf(row[i('Type')]), unit = String(row[i('Unit')] || '');
+			list.push({ name, type, unit: type === 'Bodyweight' && unit !== 'time' ? 'reps' : unit, video: i('Video') < 0 ? '' : String(row[i('Video')] || '').trim(), about: i('Description') < 0 ? '' : String(row[i('Description')] || '').trim() });
+		}
+		return list;
+	}
+
+	// ── Reading entries ──────────────────────────
+
+	const newestFirst = (a, b) => b.date.localeCompare(a.date) || String(b.logged).localeCompare(String(a.logged));
+	const sorted = entries => Object.values(entries).sort(newestFirst);
+	const latest = (entries, exercise, except) => sorted(entries).find(e => e.exercise === exercise && e.id !== except);
+
+	function summary(e) {
+		if (e.type === 'Yoga') {
+			const s = e.sets[0] || {};
+			return s.duration !== '' && s.duration !== undefined ? `${fmt(s.duration)} min` : 'No details';
+		}
+		if (e.type === 'Bodyweight') {
+			const secs = timed(e), groups = [];
+			for (const s of e.sets) {
+				const v = secs ? s.hold : s.reps, label = v === '' || v === undefined ? '?' : fmt(v) + (secs ? ' s' : '');
+				const last = groups[groups.length - 1];
+				if (last && last.label === label) last.count++; else groups.push({ label, count: 1 });
+			}
+			return groups.map(g => `${g.count} × ${g.label}`).join(', ');
+		}
+		if (e.type === 'Cardio') {
+			const s = e.sets[0] || {};
+			return [s.duration !== '' && `${fmt(s.duration)} min`, s.distance !== '' && `${fmt(s.distance)} ${s.distUnit}`,
+				s.intensity !== '' && `intensity ${fmt(s.intensity)}`].filter(Boolean).join(' · ') || 'No details';
+		}
+		// Sets in a row that match are counted together: 3 × 10 at 20 kg
+		const groups = [];
+		for (const s of e.sets) {
+			const label = (s.reps === '' ? '? reps' : fmt(s.reps)) + (s.weight === '' ? '' : ` at ${fmt(s.weight)} ${s.unit}`);
+			const last = groups[groups.length - 1];
+			if (last && last.label === label) last.count++; else groups.push({ label, count: 1 });
+		}
+		return groups.map(g => `${g.count} × ${g.label}`).join(', ');
+	}
+
+	// ── Progress ─────────────────────────────────
+
+	const METRICS = {
+		Weights: [['heaviest', 'Heaviest'], ['total', 'Total lifted'], ['reps', 'Total reps']],
+		Cardio: [['duration', 'Time'], ['distance', 'Distance'], ['intensity', 'Intensity']],
+		Bodyweight: [['reps', 'Total reps'], ['best', 'Most in a set']],
+		BodyweightTime: [['hold', 'Total time'], ['longest', 'Longest hold']],
+		Yoga: [['duration', 'Time']],
+	};
+
+	// One value per day. unit: kg or lb for weights, km, mi or m for distance.
+	function series(entries, exercise, metric, unit) {
+		const days = {};
+		for (const e of Object.values(entries)) {
+			if (e.exercise !== exercise) continue;
+			const day = days[e.date] || (days[e.date] = []);
+			for (const s of e.sets) {
+				let v = '';
+				if (metric === 'heaviest' && s.weight !== '') v = inUnit(kg(s.weight, s.unit), unit);
+				if (metric === 'total' && s.weight !== '' && s.reps !== '') v = inUnit(kg(s.weight, s.unit), unit) * s.reps;
+				if (metric === 'reps' && s.reps !== '') v = s.reps;
+				if (metric === 'best' && s.reps !== '') v = s.reps;
+				if ((metric === 'hold' || metric === 'longest') && s.hold !== '' && s.hold !== undefined) v = s.hold;
+				if (metric === 'duration' && s.duration !== '') v = s.duration;
+				if (metric === 'distance' && s.distance !== '') v = s.distance * KM[s.distUnit] / KM[unit];
+				if (metric === 'intensity' && s.intensity !== '') v = s.intensity;
+				if (v !== '') day.push(v);
+			}
+		}
+		const sum = v => v.reduce((a, b) => a + b, 0);
+		const combine = ['heaviest', 'best', 'longest'].includes(metric) ? v => Math.max(...v) : metric === 'intensity' ? v => sum(v) / v.length : sum;
+		return Object.keys(days).filter(d => days[d].length).sort().map(date => ({ date, value: round(combine(days[date])) }));
+	}
+
+	// A line chart, drawn at the size it will show
+	function chart(points, width, label) {
+		const height = 220, left = 46, right = 12, top = 12, bottom = 28;
+		const time = d => new Date(d + 'T12:00').getTime();
+		const t0 = time(points[0].date), t1 = time(points[points.length - 1].date);
+		let lo = Math.min(...points.map(p => p.value)), hi = Math.max(...points.map(p => p.value));
+		if (lo === hi) { lo -= Math.max(1, lo * 0.1); hi += Math.max(1, hi * 0.1); }
+		const pad = (hi - lo) * 0.08;
+		lo = Math.max(0, lo - pad); hi += pad;
+		const x = d => t1 === t0 ? (left + width - right) / 2 : left + (time(d) - t0) / (t1 - t0) * (width - left - right);
+		const y = v => top + (hi - v) / (hi - lo) * (height - top - bottom);
+		const short = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+		const ticks = [hi, (hi + lo) / 2, lo].map(v => `<line class="grid" x1="${left}" x2="${width - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 8}" y="${y(v) + 4}" text-anchor="end">${fmt(round(v, v < 10 ? 1 : 0))}</text>`).join('');
+		const line = points.length > 1 ? `<polyline class="line" points="${points.map(p => `${x(p.date)},${y(p.value)}`).join(' ')}"/>` : '';
+		const dots = points.map(p => `<circle cx="${x(p.date)}" cy="${y(p.value)}" r="${points.length > 40 ? 2.5 : 4}"><title>${short(p.date)}: ${fmt(p.value)} ${label}</title></circle>`).join('');
+		const dates = `<text x="${left}" y="${height - 6}">${short(points[0].date)}</text>` + (points.length > 1 ? `<text x="${width - right}" y="${height - 6}" text-anchor="end">${short(points[points.length - 1].date)}</text>` : '');
+		return `<svg width="${width}" height="${height}" role="img" aria-label="Chart">${ticks}${line}${dots}${dates}</svg>`;
+	}
+
+	return { SETS, EXERCISES, SET_COLUMNS, EXERCISE_COLUMNS, STARTERS, BODYWEIGHT_STARTERS, TYPES, BY_NAME, typeName, timed, METRICS, num, round, fmt, rows, fromTable, exercisesFrom, sorted, latest, summary, series, chart };
+})();
