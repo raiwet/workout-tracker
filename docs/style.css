@@ -59,7 +59,7 @@
 
 /* − number + */
 .stepper { display: flex; align-items: center; min-width: 0; border: 2px solid var(--brand); background: var(--box-bg); border-radius: var(--box-radius); overflow: hidden; }
-.tool .stepper button { flex: none; width: 40px; min-height: 42px; padding: 0; border: 0; border-radius: 0; font-size: 1.35rem; font-weight: 400; }
+.tool .stepper button { flex: none; width: 40px; min-height: 42px; padding: 0; border: 0; border-radius: 0; font-size: 1.35rem; font-weight: 700; }  /* a bold − and + */
 .tool .stepper input { flex: 1; width: 100%; min-width: 0; min-height: 42px; padding: 0; border: 0; border-radius: 0; background: none; text-align: center; }
 .tool .stepper :focus-visible { outline-offset: -3px; }
 
