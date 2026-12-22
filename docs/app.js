@@ -12,6 +12,11 @@
 	let D;
 	try { D = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
 	D = Object.assign({ entries: {}, exercises: W.STARTERS.slice(), queue: [], lastSync: 0 }, D || {});
+	// What's saved has a version. When its shape changes, raise DATA_VERSION and upgrade older
+	// data here, one version at a time (if (D.v < 2) { …; D.v = 2; }), so nothing saved is lost.
+	const DATA_VERSION = 1;
+	if (!(D.v >= 1)) D.v = 1;  // saved before versions were added
+	if (D.v > DATA_VERSION) console.warn('Saved by a newer version of this tool; it may not all show here.');
 	D.settings = Object.assign({ url: '', key: '', unit: 'kg', stepKg: 2.5, stepLb: 5 }, D.settings || {});
 	// Bodyweight and Yoga came later: give an existing list the starters once. Not on a device that's
 	// connected but hasn't synced yet, since its list is about to come from the Sheet.
