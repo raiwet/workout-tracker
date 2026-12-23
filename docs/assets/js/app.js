@@ -1,5 +1,5 @@
 (function () {
-	const { $, el, newId, today, growToFit, pencilButton, binButton, say, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
+	const { $, el, newId, today, growToFit, pencilButton, binButton, say, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
 	const STORAGE_KEY = 'workout-tracker';
 	const niceDate = date => Tracker.niceDate(date, { weekday: true });
 
@@ -323,16 +323,12 @@
 	$('delete').addEventListener('click', () => {
 		const entry = data.entries[editing];
 		if (!entry) return;
-		delete data.entries[entry.id];
-		queue({ type: 'delete', id: entry.id });
-		clearForm();
-		sync();
-		say(`Deleted ${entry.exercise}, ${niceDate(entry.date)}.`, () => {  // Undo puts it back as it was
-			data.entries[entry.id] = entry;
-			queue({ type: 'save', id: entry.id });
-			renderAll();
-			sync();
-			say(`${entry.exercise} is back.`);
+		const change = type => { queue({ type, id: entry.id }); renderAll(); sync(); };
+		askDelete('workout', {
+			name: entry.exercise,
+			details: niceDate(entry.date),
+			remove: () => { delete data.entries[entry.id]; clearForm(); change('delete'); },
+			restore: () => { data.entries[entry.id] = entry; change('save'); },
 		});
 	});
 
@@ -447,21 +443,14 @@
 			el('h4', { textContent: label }),
 			...data.exercises.filter(item => item.type === type).sort(byName).map(item => {
 			const edit = pencilButton(`Edit ${item.name}`, () => openExercise(true, item));
-			const remove = binButton(`Remove ${item.name}`, () => {
-				const gone = data.exercises.find(x => x.name === item.name);  // by name: a sync may have brought a fresh copy
-				if (!gone) return;
-				data.exercises = data.exercises.filter(x => x !== gone);
-				queue({ type: 'exercises' });
-				renderExerciseList();
-				renderExercisePicker();
-				sync();
-				say(`Removed ${gone.name}. Its history stays.`, () => {
-					if (!data.exercises.some(x => x.name === gone.name)) data.exercises.push(gone);
-					queue({ type: 'exercises' });
-					renderExerciseList();
-					renderExercisePicker();
-					sync();
-					say(`${gone.name} is back.`);
+			const remove = binButton(`Delete ${item.name}`, () => {
+				const change = () => { queue({ type: 'exercises' }); renderExerciseList(); renderExercisePicker(); sync(); };
+				const others = () => data.exercises.filter(x => x.name !== item.name);  // by name: a sync may have brought a fresh copy
+				askDelete('exercise', {
+					name: item.name,
+					text: 'Its history stays.',
+					remove: () => { data.exercises = others(); change(); },
+					restore: () => { data.exercises = [...others(), item]; change(); },
 				});
 			});
 			const bits = [type === 'Bodyweight' ? (item.unit === 'time' ? 'time held' : 'reps') : '', item.about ? 'description' : '', item.video ? 'video' : ''].filter(Boolean).join(' · ');
