@@ -59,7 +59,7 @@
 					<label><input type="radio" name="view" value="progress"><span>Progress</span></label>
 				</div>
 			</div>
-			<div class="bar">
+			<div class="sync-bar">
 				<p class="sync muted" id="sync" role="status"></p>
 			</div>
 
@@ -73,9 +73,9 @@
 					<div><label for="date">Date</label><input id="date" type="date"></div>
 					<div><label for="exercise">Exercise</label><select id="exercise"></select></div>
 				</div>
-				<div class="ex-info">
+				<div class="exercise-info">
 					<p class="hint muted" id="last"></p>
-					<p class="ex-about" id="ex-about" hidden></p>
+					<p class="exercise-about" id="ex-about" hidden></p>
 					<a class="button video" id="video" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg><span>Watch demo</span></a>
 				</div>
 
@@ -94,7 +94,7 @@
 					</div>
 
 					<div id="bodyweight">
-						<div class="sets-head bw"><span></span><span id="bw-head">Reps</span><span></span></div>
+						<div class="sets-head bodyweight"><span></span><span id="bw-head">Reps</span><span></span></div>
 						<div id="bw-sets"></div>
 						<div class="row"><button type="button" id="bw-add-set">Add a set</button></div>
 					</div>

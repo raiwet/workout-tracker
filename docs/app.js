@@ -221,7 +221,7 @@
 					if (form.sets.length > 1) form.sets.splice(i, 1); else Object.assign(s, { weight: '', reps: '' });
 					renderForm();
 				});
-				return el('div', { className: 'set' }, el('span', { className: 'n muted', textContent: i + 1 }), w, r, remove);
+				return el('div', { className: 'set' }, el('span', { className: 'set-number muted', textContent: i + 1 }), w, r, remove);
 			}));
 		} else if (form.type === 'Bodyweight') {
 			const field = form.secs ? 'hold' : 'reps', what = form.secs ? 'seconds' : 'reps';
@@ -235,7 +235,7 @@
 					if (form.sets.length > 1) form.sets.splice(i, 1); else s[field] = '';
 					renderForm();
 				});
-				return el('div', { className: 'set bw' }, el('span', { className: 'n muted', textContent: i + 1 }), box, remove);
+				return el('div', { className: 'set bodyweight' }, el('span', { className: 'set-number muted', textContent: i + 1 }), box, remove);
 			}));
 		} else if (form.type === 'Yoga') {
 			const s = form.sets[0];
@@ -574,7 +574,7 @@
 	}
 
 	function renderExerciseList() {
-		$('exercise-list').replaceChildren(...W.BY_NAME.filter(([type]) => D.exercises.some(e => e.type === type)).map(([type, label]) => el('div', { className: 'ex-group' },
+		$('exercise-list').replaceChildren(...W.BY_NAME.filter(([type]) => D.exercises.some(e => e.type === type)).map(([type, label]) => el('div', { className: 'exercise-group' },
 			el('h4', { textContent: label }),
 			...D.exercises.filter(e => e.type === type).sort(byName).map(e => {
 			const edit = el('button', { type: 'button', className: 'icon-btn', innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>' });
@@ -600,7 +600,7 @@
 				});
 			});
 			const bits = [type === 'Bodyweight' ? (e.unit === 'time' ? 'time held' : 'reps') : '', e.about ? 'description' : '', e.video ? 'video' : ''].filter(Boolean).join(' · ');
-			return el('div', { className: 'list-item' }, el('span', { className: 'ex-name' }, e.name, ...(bits ? [el('span', { className: 'muted ex-bits', textContent: bits })] : [])), el('span', { className: 'item-buttons' }, edit, remove));
+			return el('div', { className: 'list-item' }, el('span', { className: 'exercise-name' }, e.name, ...(bits ? [el('span', { className: 'muted exercise-details', textContent: bits })] : [])), el('span', { className: 'item-buttons' }, edit, remove));
 		}))));
 	}
 
