@@ -1,19 +1,12 @@
 (function () {
-	const { $, el, newId, today, growToFit, pencilButton, binButton, say, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
+	const { $, el, newId, today, growToFit, pencilButton, binButton, saved, saveRows, replaceRows, deleteRows, view, say, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
 	const STORAGE_KEY = 'workout-tracker';
 	const niceDate = date => Tracker.niceDate(date, { weekday: true });
 
 	// ── What's kept on this device ───────────────
 	// entries: every workout. queue: changes the Sheet hasn't got yet.
 
-	let data;
-	try { data = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) {}
-	data = Object.assign({ entries: {}, exercises: Workouts.STARTERS.slice(), queue: [], lastSync: 0 }, data || {});
-	// What's saved has a version. When its shape changes, raise DATA_VERSION and upgrade older
-	// data here, one version at a time (if (data.v < 2) { …; data.v = 2; }), so nothing saved is lost.
-	const DATA_VERSION = 1;
-	if (!(data.v >= 1)) data.v = 1;  // saved before versions were added
-	if (data.v > DATA_VERSION) console.warn('Saved by a newer version of this tool; it may not all show here.');
+	const { data, keep } = saved(STORAGE_KEY, { entries: {}, exercises: Workouts.STARTERS.slice(), queue: [], lastSync: 0 });
 	data.settings = Object.assign({ url: '', key: '', unit: 'kg', stepKg: 2.5, stepLb: 5 }, data.settings || {});
 	// Bodyweight and Yoga came later: give an existing list the starters once. Not on a device that's
 	// connected but hasn't synced yet, since its list is about to come from the Sheet.
@@ -29,15 +22,11 @@
 		data.settings.bodyweight = 1;
 	}
 	// The Sheet address and key are this tracker's own; each tool has its own Sheet
-	const keep = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { say('This device is out of room, so this wasn\u2019t saved.'); } };
-
-	const queue = (op, later) => syncer.queue(op, later);  // waits for the next sync (sync.js)
 
 	// ── Syncing with the Sheet ───────────────────
 
-
 	// Your unit and weight steps go to the Sheet too, so every device has them
-	const PREFERENCES = 'Workout settings', PREFERENCE_NAMES = [['unit', 'Default unit'], ['stepKg', 'Weight step (kg)'], ['stepLb', 'Weight step (lb)']];
+	const PREFERENCES = 'Workout settings', PREFERENCE_COLUMNS = [['Setting', '@'], ['Value', '@']], PREFERENCE_NAMES = [['unit', 'Default unit'], ['stepKg', 'Weight step (kg)'], ['stepLb', 'Weight step (lb)']];
 	function preferencesFrom(table) {
 		if (!table || !table.rows || !table.rows.length) return null;
 		const got = {};
@@ -50,11 +39,10 @@
 	}
 
 	function changeToRows(op) {
-		const headers = cols => cols.map(c => c[0]), formats = cols => cols.map(c => c[1]);
-		if (op.type === 'save') return data.entries[op.id] && { action: 'save', table: Workouts.SETS, headers: headers(Workouts.SET_COLUMNS), formats: formats(Workouts.SET_COLUMNS), rows: Workouts.rows(data.entries[op.id]) };
-		if (op.type === 'delete') return { action: 'delete', table: Workouts.SETS, id: 'Entry ID', ids: [op.id] };
-		if (op.type === 'prefs') return { action: 'replace', table: PREFERENCES, headers: ['Setting', 'Value'], formats: ['@', '@'], rows: PREFERENCE_NAMES.map(([k, name]) => [name, String(data.settings[k])]) };
-		if (op.type === 'exercises') return { action: 'replace', table: Workouts.EXERCISES, headers: headers(Workouts.EXERCISE_COLUMNS), formats: formats(Workouts.EXERCISE_COLUMNS), rows: data.exercises.map(e => [e.name, e.type, e.unit, e.video || '', e.about || '']) };
+		if (op.type === 'save') return data.entries[op.id] && saveRows(Workouts.SETS, Workouts.SET_COLUMNS, Workouts.rows(data.entries[op.id]));
+		if (op.type === 'delete') return deleteRows(Workouts.SETS, 'Entry ID', [op.id]);
+		if (op.type === 'prefs') return replaceRows(PREFERENCES, PREFERENCE_COLUMNS, PREFERENCE_NAMES.map(([k, name]) => [name, String(data.settings[k])]));
+		if (op.type === 'exercises') return replaceRows(Workouts.EXERCISES, Workouts.EXERCISE_COLUMNS, data.exercises.map(e => [e.name, e.type, e.unit, e.video || '', e.about || '']));
 	}
 
 	// Saving and syncing are the shared sync.js: the Sheet, or a file on this computer. This says
@@ -66,13 +54,7 @@
 		toOps: changeToRows,
 		pull: () => [Workouts.SETS, Workouts.EXERCISES, PREFERENCES],
 		apply(tables) {
-			// What the Sheet has, with any changes made while this was happening on top
-			const fresh = Workouts.fromTable(tables[Workouts.SETS]);
-			for (const op of data.queue) {
-				if (op.type === 'save' && data.entries[op.id]) fresh[op.id] = data.entries[op.id];
-				if (op.type === 'delete') delete fresh[op.id];
-			}
-			data.entries = fresh;
+			data.entries = syncer.merge(Workouts.fromTable(tables[Workouts.SETS]), data.entries);
 			const list = Workouts.exercisesFrom(tables[Workouts.EXERCISES]);
 			if (list.length && !data.queue.some(op => op.type === 'exercises')) data.exercises = list;
 			else if (!list.length) { queue({ type: 'exercises' }); }
@@ -84,13 +66,10 @@
 		render: () => { renderAll(); },
 		shown: () => connectionPart.showNudge(),
 	});
-	const sync = () => syncer.run();
-
-	const showSync = () => syncer.show();
+	const { queue, run: sync, show: showSync } = syncer;
 
 	// ── Views ────────────────────────────────────
 
-	const view = () => document.querySelector('[name=view]:checked').value;
 	function showView() {
 		for (const v of ['log', 'history', 'progress']) $('view-' + v).hidden = view() !== v;
 		if (view() === 'history') renderHistory();
