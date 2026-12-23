@@ -1,10 +1,7 @@
 (function () {
-	const $ = id => document.getElementById(id);
+	const { $, el, newId, today, growToFit, pencilButton, binButton, say, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
 	const STORAGE_KEY = 'workout-tracker';
-	const today = () => new Date().toLocaleDateString('en-CA');  // 2026-12-17
-	const niceDate = d => new Date(d + 'T12:00').toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', year: d.slice(0, 4) === today().slice(0, 4) ? undefined : 'numeric' });
-	const uuid = () => crypto.randomUUID ? crypto.randomUUID() : [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
-	const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+	const niceDate = date => Tracker.niceDate(date, { weekday: true });
 
 	// ── What's kept on this device ───────────────
 	// entries: every workout. queue: changes the Sheet hasn't got yet.
@@ -86,7 +83,7 @@
 		},
 		everything: () => Object.keys(data.entries).map(id => ({ type: 'save', id })).concat([{ type: 'exercises' }, { type: 'prefs' }]),
 		render: () => { renderAll(); },
-		shown: () => { showNudge(); },
+		shown: () => connectionPart.showNudge(),
 	});
 	const sync = () => syncer.run();
 
@@ -265,8 +262,6 @@
 		renderForm();
 	}));
 	document.querySelectorAll('[name=dist-unit]').forEach(r => r.addEventListener('change', () => { form.distUnit = r.value; form.sets[0].distUnit = r.value; }));
-	// Notes grow as you type more lines
-	const growToFit = box => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 4 + 'px'; };
 	$('notes').addEventListener('input', () => { form.notes = $('notes').value; growToFit($('notes')); });
 	$('add-set').addEventListener('click', () => {
 		const last = form.sets[form.sets.length - 1];
@@ -279,22 +274,6 @@
 		renderForm();
 	});
 
-	// Messages pop up at the bottom for a few seconds, longer if there's more to read; a deletion offers Undo.
-	let toastTimer;
-	function say(text, undo) {
-		if (!text) return;  // nothing to say: let any message finish on its own
-		const toast = $('toast');
-		clearTimeout(toastTimer);
-		$('toast-text').textContent = text;
-		$('toast-undo').hidden = !undo;
-		$('toast-undo').onclick = () => { hide(); undo(); };
-		// An open pop-up blocks taps outside it, so the toast goes inside the top one (or back under the page)
-		const host = [...document.querySelectorAll('dialog[open]')].pop() || $('toast-home');
-		if (toast.parentElement !== host) { toast.classList.remove('show'); host.append(toast); }
-		requestAnimationFrame(() => requestAnimationFrame(() => toast.classList.add('show')));
-		const hide = () => toast.classList.remove('show');
-		toastTimer = setTimeout(hide, Math.min(8000, (undo ? 6000 : 3000) + text.length * 30));
-	}
 	// Two workouts are the same if nothing you can change differs
 	const same = (a, b) => JSON.stringify([a.date, a.exercise, a.notes, a.sets]) === JSON.stringify([b.date, b.exercise, b.notes, b.sets]);
 
@@ -318,7 +297,7 @@
 			sets = [{ duration: s.duration, intensity: s.intensity, distance: s.distance, distUnit: form.distUnit }];
 		}
 		const old = editing && data.entries[editing];
-		const entry = { id: editing || uuid(), date: $('date').value || today(), exercise: form.exercise, type: form.type, notes: form.notes.trim(), logged: old ? old.logged : new Date().toISOString(), sets };
+		const entry = { id: editing || newId(), date: $('date').value || today(), exercise: form.exercise, type: form.type, notes: form.notes.trim(), logged: old ? old.logged : new Date().toISOString(), sets };
 		if (old && same(old, entry)) { clearForm(); return; }  // nothing changed: just close it
 		data.entries[entry.id] = entry;
 		queue({ type: 'save', id: entry.id });
@@ -363,9 +342,7 @@
 		return el('div', { className: 'day' },
 			el('p', { className: 'day-name', textContent: heading || niceDate(date) }),
 			...entries.map(e => {
-				const button = el('button', { type: 'button', className: 'icon-btn', innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>' });
-				button.setAttribute('aria-label', `Edit ${e.exercise}`);
-				button.addEventListener('click', () => edit(e.id));
+				const button = pencilButton(`Edit ${e.exercise}`, () => edit(e.id));
 				return el('div', { className: 'entry' },
 					el('div', {}, el('b', { textContent: e.exercise }), el('span', { className: 'muted', textContent: Workouts.summary(e) }), ...(e.notes ? [el('span', { className: 'muted', textContent: e.notes })] : [])),
 					button);
@@ -439,70 +416,13 @@
 	let resized;
 	addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (view() === 'progress') renderProgress(); }, 150); });
 
-	// ── A bubble above Settings until a Sheet is connected ──
-
-	// Closing it hides it until the page is opened again
-	let nudgeClosed = false;
-	function showNudge() {
-		$('nudge').hidden = connected() || nudgeClosed;
-	}
-	$('nudge-close').addEventListener('click', () => {
-		nudgeClosed = true;
-		$('nudge').hidden = true;
-	});
-	$('nudge-settings').addEventListener('click', () => $('open-settings').click());
-
-	// ── Pop-ups ──────────────────────────────────
-
-
-	// Opening a pop-up focuses the pop-up itself, so Done isn't highlighted
-	const showModal = HTMLDialogElement.prototype.showModal;
-	HTMLDialogElement.prototype.showModal = function () {
-		showModal.call(this);
-		this.tabIndex = -1;
-		this.focus({ preventScroll: true });
-	};
-
-	// iPhone: keep pop-ups above the keyboard, and their header (with Done) in view
-	(function () {
-		const viewport = window.visualViewport;
-		if (viewport) {
-			// With the keyboard up, Safari shifts the page; an open pop-up is placed in what's actually
-			// on screen, above the keyboard, so the box you're typing in stays visible
-			const fitDialogs = () => {
-				document.documentElement.style.setProperty('--vh', viewport.height + 'px');
-				const keyboard = viewport.height < innerHeight - 80;
-				document.querySelectorAll('dialog[open]').forEach(d => {
-					if (keyboard) Object.assign(d.style, { top: viewport.offsetTop + 8 + 'px', bottom: 'auto', margin: '0 auto', maxHeight: viewport.height - 16 + 'px' });
-					else Object.assign(d.style, { top: '', bottom: '', margin: '', maxHeight: '' });
-					const f = d.querySelector(':focus');
-					if (keyboard && f && f.matches('input, textarea, select')) { d.scrollTop = 0; f.scrollIntoView({ block: 'nearest' }); }
-				});
-			};
-			viewport.addEventListener('resize', fitDialogs);
-			viewport.addEventListener('scroll', fitDialogs);
-			fitDialogs();
-		}
-		document.querySelectorAll('dialog').forEach(d => {
-			d.addEventListener('scroll', () => { if (d.scrollTop) d.scrollTop = 0; });
-			d.addEventListener('focusin', e => {
-				const body = d.querySelector('.dialog-body');
-				if (body && body.contains(e.target)) setTimeout(() => { d.scrollTop = 0; e.target.scrollIntoView({ block: 'nearest' }); }, 300);
-			});
-		});
-	})();
-
-	document.querySelectorAll('dialog').forEach(d => {
-		d.querySelector('[data-close]').addEventListener('click', () => d.close());
-		d.addEventListener('click', e => { if (e.target === d) d.close(); });  // tapping outside
-	});
-	$('open-guide').addEventListener('click', () => $('guide').showModal());
+	// ── Settings ─────────────────────────────────
 
 	function openSettings() {
 		document.querySelector(`[name=default-unit][value=${data.settings.unit}]`).checked = true;
 		$('step-kg').value = data.settings.stepKg;
 		$('step-lb').value = data.settings.stepLb;
-		fillConnection();
+		connectionPart.fill();
 		renderExerciseList();
 		$('settings').showModal();
 	}
@@ -511,61 +431,11 @@
 	// ── The Sheet connection ─────────────────────
 	// Once connected, the address and key are locked until you tap Edit.
 
-	let editingSheet = false;
-	function showConnection(message) {
-		const connected = syncer.sheetOn(), locked = connected && !editingSheet;  // the Sheet itself, whichever place is chosen
-		for (const id of ['sheet-url', 'sheet-key']) { $(id).readOnly = locked; $(id).classList.toggle('locked', locked); }
-		$('connect').disabled = locked;
-		$('edit-sheet').disabled = !connected;
-		$('edit-sheet').textContent = editingSheet ? 'Cancel' : 'Edit';
-		$('disconnect').hidden = !(connected && editingSheet);
-		$('sheet-state').className = 'sheet-state' + (connected ? ' on' : '') + (connected && syncer.problem && syncer.problem !== 'offline' ? ' trouble' : '');
-		$('sheet-state-text').textContent = !connected ? 'Not connected' : syncer.problem === 'key' ? 'Key not accepted' : syncer.problem && syncer.problem !== 'offline' ? 'Connected, but not syncing' : syncer.problem === 'offline' ? 'Connected, offline for now' : 'Sync is on';
-		$('connect-status').textContent = message !== undefined ? message : connected ? $('sync-status').textContent : 'Paste in the address and key from setting up sync, then tap Save. The Guide shows how.';
-	}
-	function fillConnection() {
-		const c = { url: data.settings.url, key: data.settings.key };
-		$('sheet-url').value = c.url;
-		$('sheet-key').value = c.key;
-		editingSheet = false;
-		showConnection();
-	}
-	// The Guide link in Settings opens the Guide at the Sheet setup
-	document.querySelectorAll('[data-open-guide]').forEach(b => b.addEventListener('click', () => {
-		$('settings').close();
-		$('guide').showModal();
-		const at = $(b.dataset.openGuide || 'guide-setup');
-		if (at) at.scrollIntoView({ block: 'start' });
-	}));
-	$('edit-sheet').addEventListener('click', () => {
-		if (editingSheet) return fillConnection();  // Cancel puts back what was there
-		editingSheet = true;
-		showConnection('Change the address or key, then tap Save.');
-		$('sheet-url').focus();
-	});
-	$('connect').addEventListener('click', async () => {
-		const url = $('sheet-url').value.trim(), key = $('sheet-key').value.trim();
-		if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
-			showConnection('That address doesn\u2019t look right. It starts with https://script.google.com/macros/s/ and ends with /exec.');
-			return;
-		}
-		if (!key) { showConnection('Paste in the key too.'); return; }
-		showConnection('Checking the Sheet…');
-		if (!(await syncer.checkSheet(url, key))) return showConnection('Not connected. Nothing was changed in that Sheet.');  // another tracker's Sheet, and you said no
-		Object.assign(data.settings, { url, key });
-		keep();
-		editingSheet = false;
-		showConnection('Connecting…');
-		await sync();
-		showConnection(syncer.problem ? $('sync-status').textContent : 'Connected. Your workouts are syncing.');
-	});
-	$('disconnect').addEventListener('click', () => {
-		Object.assign(data.settings, { url: '', key: '' });
-		keep();
-		syncer.problem = '';
-		fillConnection();
-		showConnection('Sync is off on this device. Your workouts stay here, and in what was already synced.');
-		showSync();
+	const connectionPart = connectionSettings({
+		syncer,
+		get: () => data.settings,
+		set: changed => { Object.assign(data.settings, changed); keep(); },
+		syncing: 'Your workouts are syncing', staying: 'Your workouts stay here',
 	});
 	const preferencesChanged = () => { queue({ type: 'prefs' }); sync(); };
 	document.querySelectorAll('[name=default-unit]').forEach(r => r.addEventListener('change', () => { data.settings.unit = r.value; preferencesChanged(); }));
@@ -577,12 +447,8 @@
 		$('exercise-list').replaceChildren(...Workouts.BY_NAME.filter(([type]) => data.exercises.some(e => e.type === type)).map(([type, label]) => el('div', { className: 'exercise-group' },
 			el('h4', { textContent: label }),
 			...data.exercises.filter(item => item.type === type).sort(byName).map(item => {
-			const edit = el('button', { type: 'button', className: 'icon-btn', innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>' });
-			edit.setAttribute('aria-label', `Edit ${item.name}`);
-			edit.addEventListener('click', () => openExercise(true, item));
-			const remove = el('button', { type: 'button', className: 'icon-btn', innerHTML: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v5.5M14 11v5.5"/></svg>' });
-			remove.setAttribute('aria-label', `Remove ${item.name}`);
-			remove.addEventListener('click', () => {
+			const edit = pencilButton(`Edit ${item.name}`, () => openExercise(true, item));
+			const remove = binButton(`Remove ${item.name}`, () => {
 				const gone = data.exercises.find(x => x.name === item.name);  // by name: a sync may have brought a fresh copy
 				if (!gone) return;
 				data.exercises = data.exercises.filter(x => x !== gone);
@@ -629,14 +495,7 @@
 		$('new-exercise').showModal();
 		if (!existing) $('new-name').focus();
 	}
-	// A problem shows in the pop-up itself, in the scheme colour, beside the box it's about
-	function showProblem(text, box) {
-		$('new-status').textContent = text;
-		$('new-status').classList.toggle('error', !!text);
-		document.querySelectorAll('#new-form .bad').forEach(b => b.classList.remove('bad'));
-		if (box) { box.classList.add('bad'); box.focus(); }
-		return false;
-	}
+	const showProblem = formProblem('new');  // said in the pop-up itself, beside the box it's about
 	// Accepts a link with or without https://, like youtube.com/shorts/…
 	function videoLink(text) {
 		if (!text) return '';
@@ -689,27 +548,8 @@
 		sync();
 	});
 
-	$('copy-script').addEventListener('click', async () => {
-		const button = $('copy-script');
-		try {
-			const text = fetch('/assets/js/projects/2026-12b/sheet-script.gs').then(r => { if (!r.ok) throw new Error(); return r.text(); });
-			// Safari needs the copy to start right at the tap, so it's given the download to wait for
-			if (window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': text.then(t => new Blob([t], { type: 'text/plain' })) })]);
-			else await navigator.clipboard.writeText(await text);
-			button.textContent = 'Copied';
-		} catch (e) {
-			button.textContent = 'Couldn\u2019t copy';
-			open('/assets/js/projects/2026-12b/sheet-script.gs', '_blank', 'noopener');
-		}
-		setTimeout(() => { button.textContent = 'Copy the script'; }, 2000);
-	});
-
 	$('export').addEventListener('click', () => {
-		const cell = v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
-		const lines = [Workouts.SET_COLUMNS.map(c => c[0])].concat(Workouts.sorted(data.entries).reverse().flatMap(Workouts.rows));
-		const videoLink = el('a', { href: URL.createObjectURL(new Blob([lines.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })), download: `workouts-${today()}.csv` });
-		videoLink.click();
-		setTimeout(() => URL.revokeObjectURL(videoLink.href), 60000);
+		downloadCsv([Workouts.SET_COLUMNS.map(c => c[0])].concat(Workouts.sorted(data.entries).reverse().flatMap(Workouts.rows)), `workouts-${today()}.csv`);
 	});
 
 	// ── Starting up ──────────────────────────────
@@ -727,6 +567,5 @@
 	renderForm();
 	showSync();
 	sync();
-	addEventListener('online', sync);
-	document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - data.lastSync > 60000) sync(); });
+	keepSyncing(syncer, () => data.lastSync);
 })();
