@@ -4,16 +4,15 @@
 
 
 /* − number + */
-.stepper { display: flex; align-items: center; min-width: 0; border: 2px solid var(--brand); background: var(--box-bg); border-radius: var(--box-radius); overflow: hidden; }
-.tool .stepper button { flex: none; width: 40px; min-height: 42px; padding: 0; border: 0; border-radius: 0; font-size: 1.35rem; font-weight: 700; }  /* a bold − and + */
-.tool .stepper input { flex: 1; width: 100%; min-width: 0; min-height: 42px; padding: 0; border: 0; border-radius: 0; background: none; text-align: center; }
-.tool .stepper :focus-visible { outline-offset: -3px; }
+.stepper { display: flex; min-width: 0; }
+.stepper button { flex: none; width: 40px; min-height: 42px; font-size: 1.35rem; font-weight: 700; }  /* a bold − and + */
+.stepper input { flex: 1; width: 100%; min-width: 0; min-height: 42px; text-align: center; }
 .sets-head, .set { display: grid; grid-template-columns: 1.2rem 1fr 1fr 30px; gap: 0.5rem; align-items: center; }
 .sets-head { margin-bottom: 0.4rem; font-weight: 600; }
 .set + .set { margin-top: 0.5rem; }
 .set .set-number { text-align: center; }
 .tool .set .remove { width: 30px; min-height: 36px; padding: 0; border-color: transparent; font-size: 1.3rem; font-weight: 400; }
-@media (max-width: 360px) { .tool .stepper button { width: 32px; } }
+@media (max-width: 360px) { .stepper button { width: 32px; } }
 
 /* Entries in a day */
 .day + .day { margin-top: 1.6rem; }

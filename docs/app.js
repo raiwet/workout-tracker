@@ -35,7 +35,6 @@
 
 	// ── Syncing with the Sheet ───────────────────
 
-	const connected = () => syncer.connected();  // to a Sheet, or a file
 
 	// Your unit and weight steps go to the Sheet too, so every device has them
 	const PREFERENCES = 'Workout settings', PREFERENCE_NAMES = [['unit', 'Default unit'], ['stepKg', 'Weight step (kg)'], ['stepLb', 'Weight step (lb)']];
