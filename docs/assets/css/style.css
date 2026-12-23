@@ -1,4 +1,6 @@
 /* The tool's own colours. look.js swaps in the site's when you come from raiwet.ca. */
+@layer tool {  /* after the shared layers, before states (see tool.css) */
+
 :where(html) { --brand: #c8323c; }
 @media (prefers-color-scheme: dark) { :where(html) { --brand: #ff7b84; } }
 
@@ -29,3 +31,5 @@
 .exercise-details { font-size: 0.9rem; }
 .exercise-group h4 { margin: 1rem 0 0.3rem; font-size: 0.95rem; color: var(--text-muted); }
 .exercise-group:first-child h4 { margin-top: 0.6rem; }
+
+}
