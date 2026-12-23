@@ -1,5 +1,5 @@
 // The Workout Tracker's tests
-import { test, expect, trackerTests, stored } from '../.site/tests/kit/common.mjs';
+import { test, expect, trackerTests, stored } from './.site/tests/kit/common.mjs';
 
 async function add(page, note) {
 	await page.click('label:has(input[value="log"])');
