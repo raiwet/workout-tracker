@@ -75,12 +75,12 @@
 					<div><label for="exercise">Exercise</label><select id="exercise"></select></div>
 				</div>
 				<div class="exercise-info">
-					<p class="hint muted" id="last"></p>
-					<p class="exercise-about" id="ex-about" hidden></p>
-					<a class="button video" id="video" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg><span>Watch demo</span></a>
+					<p class="hint muted" id="last-time"></p>
+					<p class="exercise-about" id="exercise-about" hidden></p>
+					<a class="button video" id="exercise-video" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg><span>Watch demo</span></a>
 				</div>
 
-				<div id="entry" hidden>
+				<div id="entry-form" hidden>
 					<div id="weights">
 						<div class="units">
 							<span class="muted">Weights in</span>
@@ -89,15 +89,15 @@
 								<label><input type="radio" name="unit" value="lb"><span>lb</span></label>
 							</div>
 						</div>
-						<div class="sets-head" style="margin-top: 1rem"><span></span><span id="weight-head">Weight</span><span>Reps</span><span></span></div>
+						<div class="sets-head" style="margin-top: 1rem"><span></span><span id="weight-heading">Weight</span><span>Reps</span><span></span></div>
 						<div id="sets"></div>
 						<div class="row"><button type="button" id="add-set">Add a set</button></div>
 					</div>
 
 					<div id="bodyweight">
-						<div class="sets-head bodyweight"><span></span><span id="bw-head">Reps</span><span></span></div>
-						<div id="bw-sets"></div>
-						<div class="row"><button type="button" id="bw-add-set">Add a set</button></div>
+						<div class="sets-head bodyweight"><span></span><span id="bodyweight-heading">Reps</span><span></span></div>
+						<div id="bodyweight-sets"></div>
+						<div class="row"><button type="button" id="add-bodyweight-set">Add a set</button></div>
 					</div>
 
 					<div class="fields" id="yoga">
@@ -123,20 +123,20 @@
 						<button type="button" id="delete" hidden>Delete</button>
 					</div>
 				</div>
-				<div class="side" id="day"></div>
+				<div class="side" id="day-summary"></div>
 			</section>
 
 			<!-- ── History ─────────────────────────── -->
 			<section id="view-history" hidden>
-				<div><label for="h-exercise">Show</label><select id="h-exercise"></select></div>
+				<div><label for="history-exercise">Show</label><select id="history-exercise"></select></div>
 				<div id="history"></div>
-				<div class="row"><button type="button" id="more" hidden>Show more</button></div>
+				<div class="row"><button type="button" id="more-history" hidden>Show more</button></div>
 			</section>
 
 			<!-- ── Progress ────────────────────────── -->
 			<section id="view-progress" hidden>
-				<div><label for="p-exercise">Exercise</label><select id="p-exercise"></select></div>
-				<div class="choices" id="p-metric"></div>
+				<div><label for="progress-exercise">Exercise</label><select id="progress-exercise"></select></div>
+				<div class="choices" id="progress-metric"></div>
 				<div class="chart" id="chart"></div>
 				<dl class="stats" id="stats"></dl>
 			</section>
@@ -162,8 +162,8 @@
 					<h3 style="margin-top: 0">Sync</h3>
 					<p class="muted">Paste in the two things from setting up sync. The <button type="button" class="link" data-open-guide>Guide</button> shows how.</p>
 					<p class="sheet-state" id="sheet-state"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span id="sheet-state-text"></span></p>
-					<div><label for="url">Script address</label><input id="url" data-copy type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-					<div><label for="key">Key</label><input id="key" data-copy type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+					<div><label for="sheet-url">Script address</label><input id="sheet-url" data-copy type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+					<div><label for="sheet-key">Key</label><input id="sheet-key" data-copy type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
 					<div class="row"><button type="button" class="main" id="connect">Save</button><button type="button" id="edit-sheet">Edit</button></div>
 					<div class="row" id="disconnect-row"><button type="button" class="quiet" id="disconnect" hidden>Disconnect this device</button></div>
 					<p class="muted" id="connect-status" role="status"></p>
@@ -220,7 +220,7 @@
 					<div><label for="new-about">Description <span class="muted">(optional)</span></label><textarea id="new-about" rows="3" maxlength="600" placeholder="How to do it, what to watch for…"></textarea></div>
 					<div><label for="new-video">Demo video <span class="muted">(optional)</span></label><input id="new-video" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="https://youtube.com/shorts/…"></div>
 					<p class="muted" id="new-status" role="status"></p>
-					<div class="row"><button class="main" id="new-go">Add</button></div>
+					<div class="row"><button class="main" id="new-save">Add</button></div>
 				</form>
 			</dialog>
 
