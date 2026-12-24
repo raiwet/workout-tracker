@@ -1,5 +1,5 @@
 (function () {
-	const { $, el, newId, today, growToFit, pencilButton, binButton, saved, saveRows, replaceRows, deleteRows, view, say, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
+	const { $, el, newId, today, growToFit, pencilButton, binButton, saved, saveRows, replaceRows, deleteRows, view, say, ask, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
 	const STORAGE_KEY = 'workout-tracker';
 	const niceDate = date => Tracker.niceDate(date, { weekday: true });
 	const titleOf = entry => MasterList.fullName(entry.exercise, Workouts.modifiersOf(entry));  // 'Incline dumbbell bench press'
@@ -43,7 +43,7 @@
 		if (op.type === 'save') return data.entries[op.id] && saveRows(Workouts.SETS, Workouts.SET_COLUMNS, Workouts.rows(data.entries[op.id]));
 		if (op.type === 'delete') return deleteRows(Workouts.SETS, 'Entry ID', [op.id]);
 		if (op.type === 'prefs') return replaceRows(PREFERENCES, PREFERENCE_COLUMNS, PREFERENCE_NAMES.map(([k, name]) => [name, String(data.settings[k])]));
-		if (op.type === 'exercises') return replaceRows(Workouts.EXERCISES, Workouts.EXERCISE_COLUMNS, data.exercises.map(e => [e.name, e.type, e.unit, e.video || '', e.about || '']));
+		if (op.type === 'exercises') return replaceRows(Workouts.EXERCISES, Workouts.EXERCISE_COLUMNS, data.exercises.map(e => [e.name, e.type, e.unit, e.video || '', e.about || '', (e.fits || []).join(', ')]));
 	}
 
 	// Saving and syncing are the shared sync.js: the Sheet, or a file on this computer. This says
@@ -142,7 +142,7 @@
 	// Pills in groups (equipment, angle, grip…), one from each. Only the ones that suit the exercise.
 
 	function renderModifiers() {
-		const groups = form ? MasterList.choices(form.exercise, form.type).map(([group, names]) => [group, names.slice()]) : [];
+		const groups = form ? MasterList.choices(form.exercise, (exercise(form.exercise) || {}).fits, form.modifiers).map(([group, names]) => [group, names.slice()]) : [];
 		// Any it was logged with that aren't offered (typed into the Sheet, say) are still shown, so they can be taken off
 		for (const name of form ? form.modifiers : []) {
 			if (groups.some(([, names]) => names.includes(name))) continue;
@@ -162,21 +162,21 @@
 		showModifiers();
 	}
 	const showModifiers = () => { $('modifiers-picked').textContent = form && form.modifiers.length ? MasterList.version(form.modifiers) : 'none'; };
-	$('modifier-groups').addEventListener('change', () => {
-		const { exercise, notes } = form, picked = MasterList.inOrder([...$('modifier-groups').querySelectorAll('input:checked')].map(input => input.value));
-		if (!form.touched) {
-			// Nothing typed yet: fill in the sets from the last time with these. The pills stay as they are
-			const open = $('modifiers').open;
-			startExercise(exercise, null, picked);
+	$('modifier-groups').addEventListener('change', event => {
+		const ticked = [...$('modifier-groups').querySelectorAll('input:checked')].map(input => input.value), picked = MasterList.together(ticked);
+		if (form.touched) {
+			form.modifiers = picked;
+			showLastTime();
+			renderModifiers();
+		} else {
+			// Nothing typed yet: fill in the sets from the last time with these
+			const notes = form.notes;
+			startExercise(form.exercise, null, picked);
 			form.notes = $('notes').value = notes;
-			$('modifiers').open = open;
-			const again = [...$('modifier-groups').querySelectorAll('input:checked')].pop();
-			if (again) again.focus({ preventScroll: true });
-			return;
 		}
-		form.modifiers = picked;
-		showLastTime();
-		showModifiers();
+		// The pills were made again: go back to the one tapped
+		const again = [...$('modifier-groups').querySelectorAll('input')].find(input => input.value === event.target.value);
+		if (again) again.focus({ preventScroll: true });
 	});
 
 	// ── What an exercise is, and its muscles ─────
@@ -522,7 +522,59 @@
 		$(id).addEventListener('change', () => { const v = Workouts.toNumber($(id).value); if (v > 0) { data.settings[key] = v; preferencesChanged(); } else $(id).value = data.settings[key]; });
 	}
 
+	// ── Merging variations ───────────────────────
+	// An exercise that's really another with a modifier ('Decline push-ups'), or another by a second name
+	// ('Side raise'), can be merged: its workouts move over, and gain the modifiers.
+
+	function mergeable() {
+		const found = [];
+		for (const item of data.exercises) {
+			const match = MasterList.find(item.name);
+			if (!match) continue;
+			const plain = data.exercises.filter(x => { const m = MasterList.find(x.name); return m && m.exercise === match.exercise && !m.modifiers.length && x.type === item.type && (x.type !== 'Bodyweight' || x.unit === item.unit); });
+			const home = plain.find(x => x.name === match.exercise.name) || plain[0];
+			if (home === item) continue;
+			if (!home && (!match.modifiers.length || exercise(match.exercise.name))) continue;  // the name is taken by one counted another way
+			found.push({ item, into: home ? home.name : match.exercise.name, modifiers: match.modifiers });
+		}
+		return found.sort((a, b) => byName(a.item, b.item));
+	}
+	function merge({ item, into, modifiers }) {
+		const moved = Object.values(data.entries).filter(e => e.exercise === item.name).map(e => ({ id: e.id, before: Workouts.modifiersOf(e) }));
+		const home = exercise(into), homeBefore = home && { ...home };
+		const changed = () => { queue({ type: 'exercises' }); clearForm(); renderAll(); renderExerciseList(); sync(); };
+		const put = (id, name, all) => { const e = data.entries[id]; if (e) { e.exercise = name; e.modifiers = all; queue({ type: 'save', id }); } };
+		for (const { id, before } of moved) put(id, into, MasterList.inOrder([...modifiers, ...before]));
+		data.exercises = data.exercises.filter(x => x.name !== item.name);
+		if (home) Object.assign(home, { video: home.video || item.video || '', about: home.about || item.about || '' });
+		else data.exercises.push({ ...item, name: into });
+		changed();
+		say(`Merged ${item.name} into ${into}.`, () => {
+			for (const { id, before } of moved) put(id, item.name, before);
+			data.exercises = [...data.exercises.filter(x => x.name !== into && x.name !== item.name), ...(homeBefore ? [homeBefore] : []), item];
+			changed();
+			say('They\u2019re apart again.');
+		});
+	}
+	function renderMerges() {
+		const all = mergeable();
+		$('merges').hidden = !all.length;
+		$('merge-list').replaceChildren(...all.map(one => {
+			const { item, into, modifiers } = one, count = Object.values(data.entries).filter(e => e.exercise === item.name).length;
+			const version = MasterList.version(modifiers).toLowerCase(), result = `${into}${version ? `, ${version}` : ''}`, workouts = count === 1 ? '1 workout' : `${count} workouts`;
+			const button = el('button', { type: 'button', textContent: 'Merge' });
+			button.setAttribute('aria-label', `Merge ${item.name} into ${into}`);
+			button.addEventListener('click', () => {
+				const home = exercise(into), lost = [home && home.about && item.about ? 'description' : '', home && home.video && item.video ? 'video link' : ''].filter(Boolean).join(' and ');
+				ask(`Merge into ${into}?`, () => merge(one), { name: item.name, details: `${workouts}, shown from now on as ${MasterList.fullName(into, modifiers)}`,
+					text: `${lost ? `${into} keeps its own ${lost}, so this one\u2019s ${lost === 'description and video link' ? 'are' : 'is'} dropped. ` : ''}You can undo it for a few seconds afterwards.`, yes: 'Merge', no: 'Keep apart' });
+			});
+			return el('div', { className: 'list-item' }, el('span', { className: 'exercise-name' }, item.name, el('span', { className: 'muted exercise-details', textContent: `\u2192 ${result} \u00b7 ${workouts}` })), button);
+		}));
+	}
+
 	function renderExerciseList() {
+		renderMerges();
 		$('exercise-list').replaceChildren(...Workouts.BY_NAME.filter(([type]) => data.exercises.some(e => e.type === type)).map(([type, label]) => el('div', { className: 'exercise-group' },
 			el('h4', { textContent: label }),
 			...data.exercises.filter(item => item.type === type).sort(byName).map(item => {
@@ -567,6 +619,7 @@
 		const have = new Set(data.exercises.map(x => (MasterList.find(x.name) || {}).exercise));
 		$('exercise-names').replaceChildren(...(existing ? [] : MasterList.EXERCISES.filter(x => !have.has(x))).map(x => el('option', { value: x.name })));
 		$('new-match').hidden = true;
+		fillOwnModifiers((existing && existing.fits) || []);
 		$('new-exercise').showModal();
 		if (!existing) $('new-name').focus();
 	}
@@ -585,7 +638,18 @@
 		$('new-match').textContent = text;
 		$('new-match').hidden = !text;
 	}
-	$('new-name').addEventListener('input', showMatch);
+	$('new-name').addEventListener('input', () => { showMatch(); showOwnModifiers(); });
+	// Only for one that isn't in the master list: tick the modifiers that suit it
+	const ticked = () => [...$('new-modifier-groups').querySelectorAll('input:checked')].map(input => input.value);
+	function showOwnModifiers() { $('new-modifiers').hidden = !!MasterList.find($('new-name').value); }
+	function fillOwnModifiers(fits) {
+		const groups = new Map();
+		for (const { name, group } of MasterList.MODIFIERS) groups.set(group, [...(groups.get(group) || []), name]);
+		$('new-modifier-groups').replaceChildren(...[...groups].map(([group, names]) => el('fieldset', { className: 'modifier-group' }, el('legend', { textContent: group }),
+			el('div', { className: 'choices' }, ...names.map(name => el('label', {}, el('input', { type: 'checkbox', value: name, checked: fits.includes(name) }), el('span', { textContent: name })))))));
+		$('new-modifiers').open = false;
+		showOwnModifiers();
+	}
 	const showProblem = formProblem('new');  // said in the pop-up itself, beside the box it's about
 	// Accepts a link with or without https://, like youtube.com/shorts/…
 	function videoLink(text) {
@@ -602,7 +666,7 @@
 	$('new-form').addEventListener('submit', e => {
 		e.preventDefault();
 		const name = $('new-name').value.trim().replace(/\s+/g, ' '), type = document.querySelector('[name=new-type]:checked').value;
-		const measure = document.querySelector('[name=new-measure]:checked').value, about = $('new-about').value.trim();
+		const measure = document.querySelector('[name=new-measure]:checked').value, about = $('new-about').value.trim(), fits = MasterList.find(name) ? [] : ticked();
 		const video = videoLink($('new-video').value.trim());
 		if (!name) return showProblem('Give it a name first.', $('new-name'));
 		if (data.exercises.some(x => x.name.toLowerCase() === name.toLowerCase() && x.name !== changingName)) return showProblem('There\u2019s already an exercise with that name.', $('new-name'));
@@ -614,6 +678,7 @@
 			const before = { ...ex };
 			ex.video = video;
 			ex.about = about;
+			ex.fits = fits;
 			if (ex.type === 'Bodyweight') ex.unit = measure;
 			if (name !== ex.name) {
 				// Rename: every workout under the old name moves to the new one
@@ -621,11 +686,11 @@
 				if (form && form.exercise === ex.name) form.exercise = name;
 				ex.name = name;
 			}
-			const same = ['name', 'video', 'about', 'unit'].every(k => (before[k] || '') === (ex[k] || ''));
+			const same = ['name', 'video', 'about', 'unit', 'fits'].every(k => String(before[k] || '') === String(ex[k] || ''));
 			said = same ? '' : name !== before.name ? `Renamed ${before.name} to ${name}.` : `Saved ${name}.`;
 			if (same) { $('new-exercise').close(); return; }
 		} else {
-			data.exercises.push({ name, type, unit: type === 'Cardio' ? 'km' : type === 'Bodyweight' ? measure : '', video, about });
+			data.exercises.push({ name, type, unit: type === 'Cardio' ? 'km' : type === 'Bodyweight' ? measure : '', video, about, fits });
 			said = `Added ${name}.`;
 		}
 		queue({ type: 'exercises' });

@@ -119,6 +119,8 @@ test('an exercise that isn\u2019t in the list has no (i), but can have modifiers
 	await page.click('#add-exercise');
 	await page.fill('#new-name', 'Zorbo lift');
 	await expect(page.locator('#new-match')).toBeHidden();
+	await page.click('#new-modifiers summary');
+	for (const name of ['Cable', 'One arm']) await page.click(`#new-modifier-groups label:has(input[value="${name}"])`);
 	await page.click('#new-save');
 	await expect(page.locator('#exercise-list [aria-label="Edit Zorbo lift"]')).toBeVisible();
 	await expect(page.locator('#exercise-list [aria-label="About Zorbo lift"]')).toHaveCount(0);
@@ -127,6 +129,7 @@ test('an exercise that isn\u2019t in the list has no (i), but can have modifiers
 	await expect(page.locator('#open-exercise-guide')).toBeHidden();
 	await modify(page, 'Cable', 'One arm');
 	await expect(page.locator('#modifiers-picked')).toHaveText('One-arm, cable');
+	await expect(page.locator('#modifier-groups input')).toHaveCount(2);  // only the ones ticked for it
 });
 
 test('adding one you have already suggests a modifier instead', async ({ page }) => {
@@ -152,8 +155,8 @@ test('modifiers: one from each group, off with a second tap, and remembered', as
 	await modify(page, 'Dumbbell', 'Incline');  // both off
 	await expect(page.locator('#modifiers-picked')).toHaveText('none');
 	await expect(weight).toHaveValue('40');  // what you last did with none
-	await modify(page, 'Barbell', 'Kettlebell');  // one from a group at a time
-	await expect(page.locator('#modifiers-picked')).toHaveText('Kettlebell');
+	await modify(page, 'Barbell', 'Machine');  // one from a group at a time
+	await expect(page.locator('#modifiers-picked')).toHaveText('Machine');
 	await expect(weight).toHaveValue('');
 	await expect(page.locator('#last-time')).toContainText('First time with these modifiers');
 	await weight.fill('24');  // once you've typed something, changing modifiers leaves it alone
@@ -236,4 +239,68 @@ test('on a phone, the (i) and the modifiers fit', async ({ page }) => {
 	expect(await page.locator('#exercise-guide .dialog-body').evaluate(body => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(1);
 	// Both views and what the colours mean are in sight without scrolling
 	await expect(page.locator('#main-muscles')).toBeInViewport();
+});
+
+test('only modifiers that suit the exercise and its equipment are offered', async ({ page }) => {
+	await page.goto('./');
+	const offered = () => page.locator('#modifier-groups input').evaluateAll(all => all.map(input => input.value));
+	await page.selectOption('#exercise', { label: 'Lateral raise' });
+	expect(await offered()).toEqual(['Dumbbell', 'Cable', 'Machine', 'Band', 'Seated', 'One arm', 'Paused', 'Slow']);
+	await page.selectOption('#exercise', { label: 'Bench press' });
+	await modify(page, 'One arm', 'Barbell');  // two hands on a bar, so not one arm
+	await expect(page.locator('#modifiers-picked')).toHaveText('Barbell');
+	expect(await offered()).not.toContain('One arm');
+	await modify(page, 'Dumbbell');
+	expect(await offered()).toContain('One arm');
+	expect(await offered()).not.toContain('Wide grip');
+	await page.selectOption('#exercise', { label: 'Yoga' });
+	await expect(page.locator('#modifiers')).toBeHidden();
+});
+
+test('a variation can be merged into the main exercise with its history, and undone', async ({ page }) => {
+	await page.goto('./');
+	await page.click('#open-settings');
+	await page.click('#add-exercise');
+	await page.fill('#new-name', 'Incline DB bench press');
+	await page.fill('#new-video', 'https://youtube.com/shorts/abc');
+	await page.click('#new-save');
+	await page.click('#settings [data-close]');
+	await log(page, 'Incline DB bench press', 18, '2026-12-03', 'Slow');
+	await log(page, 'Bench press', 40, '2026-12-01');
+	const now = async () => { const data = await stored(page, 'workout-tracker'); return [Object.values(data.entries).map(e => [e.date, e.exercise, e.modifiers.join()]).sort(), data.exercises.map(e => e.name).filter(name => /bench/i.test(name)).sort()]; };
+	const before = await now();
+	await page.click('#open-settings');
+	await expect(page.locator('#merge-list .exercise-name')).toHaveText([/^Incline DB bench press.*Bench press, incline, dumbbell.*1 workout$/, /^Side raise.*Lateral raise.*0 workouts$/]);
+	await page.click('[aria-label="Merge Incline DB bench press into Bench press"]');
+	await page.click('#ask-yes');
+	expect(await now()).toEqual([[['2026-12-01', 'Bench press', ''], ['2026-12-03', 'Bench press', 'Dumbbell,Incline,Slow']], ['Bench press']]);
+	expect((await stored(page, 'workout-tracker')).exercises.find(e => e.name === 'Bench press').video).toContain('shorts/abc');
+	await page.click('#toast-undo');
+	expect(await now()).toEqual(before);
+	expect((await stored(page, 'workout-tracker')).exercises.find(e => e.name === 'Bench press').video).toBe('');
+});
+
+test('a merge reaches the Sheet, and so do the modifiers ticked for your own exercise', async ({ page, device }) => {
+	await sheet.reset();
+	const key = await sheet.key();
+	await page.goto('./');
+	await connect(page, key);
+	await log(page, 'Side raise', 6, '2026-12-03');
+	await page.click('#open-settings');
+	await page.click('#add-exercise');
+	await page.fill('#new-name', 'Zorbo lift');
+	await page.click('#new-modifiers summary');
+	await page.click('#new-modifier-groups label:has(input[value="Cable"])');
+	await page.click('#new-save');
+	await page.click('[aria-label="Merge Side raise into Lateral raise"]');
+	await page.click('#ask-yes');
+	await expect(page.locator('#merges')).toBeHidden();
+	await expect.poll(async () => (await stored(page, 'workout-tracker')).queue.length, { timeout: 15000 }).toBe(0);
+	const other = await device();
+	await other.goto('./');
+	await connect(other, key);
+	const data = await stored(other, 'workout-tracker');
+	expect(Object.values(data.entries).map(e => e.exercise)).toEqual(['Lateral raise']);
+	expect(data.exercises.some(e => e.name === 'Side raise')).toBe(false);
+	expect(data.exercises.find(e => e.name === 'Zorbo lift').fits).toEqual(['Cable']);
 });

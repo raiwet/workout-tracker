@@ -29,7 +29,7 @@
 .button.video svg { fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .exercise-name { display: flex; flex-direction: column; min-width: 0; }
 .exercise-details { font-size: 0.9rem; }
-.exercise-group h4 { margin: 1rem 0 0.3rem; font-size: 0.95rem; color: var(--text-muted); }
+:is(.exercise-group, #merges) h4 { margin: 1rem 0 0.3rem; font-size: 0.95rem; color: var(--text-muted); }
 .exercise-group:first-child h4 { margin-top: 0.6rem; }
 
 /* The exercise, with an (i) beside it when it's in the master list */

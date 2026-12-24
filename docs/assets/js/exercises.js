@@ -3,7 +3,7 @@
 // modifiers (incline, dumbbell, one arm…) that change one. Nothing here touches the page.
 //   MasterList.find('Incline DB bench press')   { exercise, modifiers: ['Dumbbell', 'Incline'] }, or null
 //   MasterList.about(name, modifiers)           how to do it, its muscles and notes, with those modifiers
-//   MasterList.choices(name, type)              the modifiers to offer for it, in groups
+//   MasterList.choices(name, own, picked)       the modifiers that suit it, in groups
 //   MasterList.fullName(name, modifiers)        'Incline dumbbell bench press'
 // Where the muscles come from is in the README.
 // ═════════════════════════════════════════════
@@ -71,11 +71,10 @@ const MasterList = (function () {
 	//   with: what a modifier changes here. main and helps move muscles there, drop takes them off,
 	//         and note says why, in place of the modifier's own
 
-	const HAND_WEIGHTS = 'Dumbbell, Kettlebell, Cable, Band', BARS = 'Barbell, Dumbbell, EZ bar, Cable, Band';
 	const EXERCISES = [
 		// Chest
 		{ name: 'Bench press', type: 'Weights', also: 'chest press, flat bench, bench', main: 'chest', helps: 'front shoulders, triceps',
-			fits: 'Barbell, Dumbbell, Kettlebell, Cable, Machine, Smith machine, Band, Incline, Decline, Seated, One arm, Wide grip, Close grip, Neutral grip, Paused, Slow',
+			fits: 'Barbell, Dumbbell, Machine, Smith machine, Incline, Decline, One arm, Wide grip, Close grip, Neutral grip, Paused, Slow',
 			how: 'Lie on the bench with your feet flat and your shoulder blades pulled together. Lower the weight to the middle of your chest with your elbows partway out from your sides, not straight out, then press up until your arms are straight.',
 			with: {
 				Incline: { main: 'upper chest, front shoulders', helps: 'lower chest', note: 'A raised bench moves the work to your upper chest and the front of your shoulders. About 30\u00b0 suits the upper chest best; past 45\u00b0 it becomes mostly shoulders.' },
@@ -84,17 +83,17 @@ const MasterList = (function () {
 				'Wide grip': { note: 'Hands well outside your shoulders. The triceps do less and the movement is shorter. Lower it gently, since it\u2019s harder on the shoulders.' },
 			} },
 		{ name: 'Chest fly', type: 'Weights', also: 'fly, flye, chest flye, pec fly, pec deck, chest flies, flies', main: 'chest', helps: 'front shoulders',
-			fits: 'Dumbbell, Cable, Machine, Band, Incline, Decline, Seated, Standing, One arm, Slow',
+			fits: 'Dumbbell, Cable, Machine, Incline, Decline, One arm, Slow',
 			how: 'Start with your arms up over your chest and your elbows slightly bent. Open your arms wide until you feel a stretch across your chest, then bring them together as if hugging a barrel. Keep the bend in your elbows the same throughout.',
 			with: {
 				Incline: { main: 'upper chest', helps: 'lower chest', note: 'A raised bench moves the work toward your upper chest.' },
 				Decline: { main: 'lower chest', helps: 'upper chest', note: 'With your head lower than your hips, the lower chest does more.' },
 			} },
 		{ name: 'Pullovers', type: 'Weights', also: 'pull over, chest pullover, lat pullover', main: 'lower chest', helps: 'lats, triceps, upper chest',
-			fits: 'Barbell, Dumbbell, EZ bar, Cable, Decline, Slow',
+			fits: 'Barbell, Dumbbell, EZ bar, Cable, Slow',
 			how: 'Lie on the bench holding the weight over your chest with a slight bend in your elbows. Lower it back over your head until you feel a stretch, then pull it back over your chest. It\u2019s often thought of as a back exercise, but studies find the chest works harder than the lats.' },
 		{ name: 'Push-ups', type: 'Bodyweight', also: 'pushup, press up', main: 'chest', helps: 'front shoulders, triceps, abs',
-			fits: 'Band, Incline, Decline, Kneeling, One arm, Wide grip, Close grip, Weighted, Paused, Slow',
+			fits: 'Incline, Decline, Kneeling, One arm, Wide grip, Close grip, Weighted, Paused, Slow',
 			how: 'Hands a little wider than your shoulders, body in a straight line from head to heels. Lower until your chest is just off the floor, then push back up without letting your hips sag.',
 			with: {
 				Incline: { note: 'Hands up on a bench or step. Your feet carry more of your weight, so it\u2019s easier than from the floor.' },
@@ -103,12 +102,12 @@ const MasterList = (function () {
 				Kneeling: { note: 'From your knees, with less of your weight to push. Good for finishing a set, or working up to full ones.' },
 			} },
 		{ name: 'Dips', type: 'Bodyweight', also: 'dip, tricep dip, triceps dip, chest dip, bench dip, parallel bar dip', main: 'triceps, lower chest', helps: 'front shoulders, upper chest',
-			fits: 'Machine, Weighted, Assisted, Paused, Slow',
+			fits: 'Weighted, Assisted, Slow',
 			how: 'Hold yourself up on two bars with your arms straight. Lower until your upper arms are about level with the floor, then push back up. Staying upright works the triceps more; leaning forward works the chest more.' },
 
 		// Back
 		{ name: 'Bent-over rows', type: 'Weights', also: 'row, bent over row, bent row, pendlay row, bench supported row', main: 'upper back, lats', helps: 'biceps, rear shoulders, traps, lower back, forearms',
-			fits: 'Barbell, Dumbbell, Kettlebell, EZ bar, Cable, Smith machine, Band, Incline, One arm, Wide grip, Underhand, Neutral grip, Paused',
+			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Incline, One arm, Wide grip, Underhand, Neutral grip, Paused',
 			how: 'Bend your knees slightly and lean forward from your hips with a flat back. Pull the weight to your lower ribs, squeeze your shoulder blades together, then lower it until your arms are straight.',
 			with: {
 				Incline: { drop: 'lower back', note: 'Lying chest-down on a raised bench. The bench holds you up, so your lower back can rest.' },
@@ -117,50 +116,50 @@ const MasterList = (function () {
 				Underhand: { main: 'lats', note: 'Palms up with your elbows close to your sides. Your lats and biceps do more.' },
 			} },
 		{ name: 'Seated rows', type: 'Weights', also: 'seated row, cable row, machine row, low row, seated cable row', main: 'upper back, lats', helps: 'biceps, rear shoulders, traps, forearms',
-			fits: 'Cable, Machine, Band, One arm, Wide grip, Close grip, Underhand, Neutral grip, Paused, Slow',
+			fits: 'Cable, Machine, Band, One arm, Wide grip, Close grip, Underhand, Neutral grip, Slow',
 			how: 'Sit tall with your knees slightly bent. Pull the handle to your stomach while drawing your shoulder blades together, then let it out slowly without rounding forward.' },
 		{ name: 'Inverted rows', type: 'Bodyweight', also: 'body row, bodyweight row, australian pull up, ring row, trx row', main: 'upper back, lats', helps: 'biceps, rear shoulders, traps, forearms, abs',
-			fits: 'One arm, Wide grip, Underhand, Weighted, Paused, Slow',
+			fits: 'Wide grip, Underhand, Weighted, Paused, Slow',
 			how: 'Hang under a bar set at about waist height with your heels on the floor and your body straight. Pull your chest to the bar, then lower yourself slowly. The more upright you stand, the easier it is.' },
 		{ name: 'Lat pulldowns', type: 'Weights', also: 'pulldown, pull down, lat pull down, lat pull', main: 'lats', helps: 'biceps, upper back, rear shoulders, traps, forearms',
-			fits: 'Cable, Machine, Band, Kneeling, One arm, Wide grip, Close grip, Underhand, Neutral grip, Slow',
+			fits: 'Cable, Machine, One arm, Wide grip, Close grip, Underhand, Neutral grip, Slow',
 			how: 'Hold the bar a little wider than your shoulders. Lean back slightly and pull it down to your upper chest, thinking of driving your elbows to the floor. Let it rise slowly until your arms are straight.',
 			with: { Underhand: { note: 'Palms facing you, hands about shoulder width. Your biceps help more.' } } },
 		{ name: 'Pull-ups', type: 'Bodyweight', also: 'pullup', main: 'lats', helps: 'biceps, upper back, traps, forearms, abs',
-			fits: 'Band, Machine, Wide grip, Close grip, Neutral grip, Weighted, Assisted, Paused, Slow',
+			fits: 'Wide grip, Close grip, Neutral grip, Weighted, Assisted, Paused, Slow',
 			how: 'Hang from the bar with your palms facing away. Pull until your chin is over the bar without swinging, then lower yourself until your arms are straight.' },
 		{ name: 'Chin-ups', type: 'Bodyweight', also: 'chinup', main: 'lats, biceps', helps: 'upper back, traps, forearms, abs, lower chest',
-			fits: 'Band, Machine, Close grip, Weighted, Assisted, Paused, Slow',
+			fits: 'Close grip, Weighted, Assisted, Paused, Slow',
 			how: 'Like a pull-up, but with your palms facing you and your hands about shoulder width. Your biceps help much more, so most people can do a few more of these.' },
 		{ name: 'Deadlifts', type: 'Weights', also: 'deadlift, conventional deadlift, trap bar deadlift, hex bar deadlift', main: 'glutes, hamstrings, lower back', helps: 'quads, traps, upper back, lats, forearms, inner thighs, calves',
-			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Band, One leg, Wide stance, Paused',
+			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, One leg, Wide stance, Paused',
 			how: 'Stand with the weight over the middle of your feet. Push your hips back and grip it with a flat back and tight stomach. Push the floor away and stand up tall, keeping the weight close to your legs, then lower it the same way.',
 			with: {
 				'Wide stance': { main: 'quads', helps: 'inner thighs, shins', drop: 'calves', note: 'Also called sumo. Feet wide, toes out and hands inside your knees. Your back stays more upright, and your quads do more than in a normal deadlift.' },
 				'One leg': { helps: 'side glutes', note: 'Hinge forward on one leg while the other swings back in line with your body. Go light: balance is the hard part.' },
 			} },
 		{ name: 'Romanian deadlifts', type: 'Weights', also: 'romanian deadlift, rdl, stiff leg deadlift, stiff legged deadlift, straight leg deadlift', main: 'hamstrings, glutes', helps: 'lower back, forearms, upper back, inner thighs',
-			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Cable, Band, One leg, Paused, Slow',
+			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, One leg, Paused, Slow',
 			how: 'Start standing with the weight at your thighs. With your knees slightly bent, push your hips straight back and slide the weight down your legs until you feel a stretch behind your thighs. Drive your hips forward to stand up.' },
 		{ name: 'Good mornings', type: 'Weights', also: 'good morning', main: 'hamstrings, lower back', helps: 'glutes, abs',
-			fits: 'Barbell, Smith machine, Band, Seated, Wide stance, Slow',
+			fits: 'Barbell, Smith machine, Band, Slow',
 			how: 'With the bar across your upper back and your knees slightly bent, push your hips back and lean forward with a flat back until you feel your hamstrings stretch. Stand back up. Start very light.' },
 		{ name: 'Back extensions', type: 'Bodyweight', also: 'back extension, hyperextension, hyper', main: 'lower back', helps: 'glutes, hamstrings',
-			fits: 'Machine, Incline, One leg, Weighted, Paused, Slow',
+			fits: 'One leg, Weighted, Paused, Slow',
 			how: 'With your hips on the pad and your feet held, lower your upper body with a flat back, then rise until your body is in a straight line. Stop there rather than arching back.' },
 		{ name: 'Supermans', type: 'Bodyweight', also: 'superman, superman hold', main: 'lower back', helps: 'glutes, hamstrings, rear shoulders',
 			fits: 'Alternating, Paused',
 			how: 'Lie face down with your arms out in front. Lift your arms, chest and legs a little off the floor, hold for a moment, and lower. Look at the floor to keep your neck comfortable.' },
 		{ name: 'Bird dogs', type: 'Bodyweight', also: 'bird dog', main: 'lower back, abs', helps: 'glutes, front shoulders, hamstrings',
-			fits: 'Alternating, Paused, Slow',
+			fits: 'Paused, Slow',
 			how: 'On your hands and knees, reach one arm forward and the opposite leg back until both are level with your body. Pause without letting your hips tip, then switch sides.' },
 		{ name: 'Shrugs', type: 'Weights', also: 'shrug, shoulder shrug', main: 'traps', helps: 'forearms',
-			fits: 'Barbell, Dumbbell, Kettlebell, Cable, Machine, Smith machine, Incline, Seated, One arm, Paused',
+			fits: 'Barbell, Dumbbell, Kettlebell, Cable, Machine, Smith machine, Paused',
 			how: 'Hold the weight at your sides with straight arms. Lift your shoulders straight up toward your ears, pause, and lower slowly. Don\u2019t roll them.' },
 
 		// Shoulders
 		{ name: 'Overhead press', type: 'Weights', also: 'shoulder press, military press, strict press, ohp', main: 'front shoulders, side shoulders', helps: 'triceps, upper chest, traps, abs',
-			fits: 'Barbell, Dumbbell, Kettlebell, Cable, Machine, Smith machine, Band, Seated, Standing, Kneeling, One arm, Alternating, Neutral grip, Paused',
+			fits: 'Barbell, Dumbbell, Kettlebell, Machine, Smith machine, Seated, Standing, Kneeling, One arm, Alternating, Neutral grip, Paused',
 			how: 'Start with the weight at your shoulders and your stomach tight. Press straight up until your arms are straight and in line with your ears, then lower under control. Don\u2019t lean back to finish.',
 			with: {
 				Seated: { drop: 'abs', note: 'Sitting takes most of the work off your middle, so you can put it all into your shoulders.' },
@@ -168,28 +167,28 @@ const MasterList = (function () {
 				Standing: { helps: 'abs', note: 'Your middle works much harder standing than sitting, to keep you from leaning back.' },
 			} },
 		{ name: 'Arnold press', type: 'Weights', also: 'arnold', main: 'front shoulders, side shoulders', helps: 'triceps, upper chest, traps',
-			fits: 'Dumbbell, Kettlebell, Seated, Standing, One arm, Alternating',
+			fits: 'Seated, One arm, Alternating',
 			how: 'Start with the dumbbells in front of your shoulders, palms facing you. Turn your palms outward as you press up, and back again as you lower. Named after Arnold Schwarzenegger.' },
 		{ name: 'Lateral raise', type: 'Weights', also: 'side raise, side lateral raise, lat raise, side lateral, shoulder raise', main: 'side shoulders', helps: 'front shoulders, traps',
-			fits: `${HAND_WEIGHTS}, Machine, Seated, Standing, One arm, Paused, Slow`,
-			how: 'With a slight bend in your elbows, lift your arms out to the sides until your hands are about shoulder height, then lower slowly. Go light enough that you don\u2019t need to swing.' },
+			fits: 'Dumbbell, Cable, Machine, Band, Seated, One arm, Paused, Slow',
+			how: 'With a slight bend in your elbows, lift your arms out to the sides until your hands are about shoulder height, then lower slowly. Lean forward a little, and think of pushing your hands out toward the walls rather than up. Go light enough that you don\u2019t need to swing.' },
 		{ name: 'Front raise', type: 'Weights', also: 'shoulder front raise, plate raise', main: 'front shoulders', helps: 'side shoulders, upper chest',
-			fits: `Barbell, ${HAND_WEIGHTS}, Incline, Seated, Standing, One arm, Alternating, Neutral grip, Slow`,
+			fits: 'Barbell, Dumbbell, Cable, Band, Seated, One arm, Alternating, Neutral grip, Slow',
 			how: 'Lift the weight straight out in front to about shoulder height with nearly straight arms, then lower slowly. Keep your body still.' },
 		{ name: 'Rear delt fly', type: 'Weights', also: 'reverse fly, reverse flye, rear delt raise, bent over fly, reverse pec deck, rear fly, rear raise, bent over lateral raise', main: 'rear shoulders', helps: 'upper back, traps',
-			fits: `${HAND_WEIGHTS}, Machine, Incline, Seated, One arm, Paused, Slow`,
+			fits: 'Dumbbell, Cable, Machine, Band, Incline, Seated, One arm, Slow',
 			how: 'Lean forward from your hips with a flat back and your arms hanging. With a slight bend in your elbows, open your arms out wide until they\u2019re level with your shoulders, then lower slowly.',
 			with: { Incline: { note: 'Lying chest-down on a raised bench, so you can\u2019t swing and your lower back can rest.' } } },
 		{ name: 'Face pulls', type: 'Weights', also: 'face pull', main: 'rear shoulders, upper back', helps: 'traps, side shoulders, biceps',
-			fits: 'Cable, Band, Seated, Standing, Kneeling, Paused, Slow',
+			fits: 'Cable, Band, Paused, Slow',
 			how: 'With a rope or band at about face height, pull it toward your forehead with your elbows high, turning your hands back at the end. Pause, then let it out slowly.' },
 		{ name: 'Upright rows', type: 'Weights', also: 'upright row', main: 'side shoulders, traps', helps: 'front shoulders, biceps, forearms',
-			fits: 'Barbell, Dumbbell, Kettlebell, EZ bar, Cable, Smith machine, Band, Wide grip, Slow',
+			fits: 'Barbell, Dumbbell, Kettlebell, EZ bar, Cable, Smith machine, Wide grip, Slow',
 			how: 'Lift the weight up the front of your body, leading with your elbows, until they\u2019re about shoulder height. Stopping there, with a wider grip, is kinder to the shoulders.' },
 
 		// Arms
 		{ name: 'Bicep curls', type: 'Weights', also: 'curl, bicep curl, biceps curl, arm curl, reverse curl: Overhand', main: 'biceps', helps: 'forearms',
-			fits: `${BARS}, Kettlebell, Machine, Incline, Seated, Standing, One arm, Alternating, Wide grip, Close grip, Overhand, Neutral grip, Paused, Slow`,
+			fits: 'Barbell, Dumbbell, EZ bar, Cable, Band, Machine, Incline, Seated, One arm, Alternating, Overhand, Neutral grip, Slow',
 			how: 'Stand with your elbows at your sides and your palms facing forward. Curl the weight up without letting your elbows drift or your body swing, then lower it all the way down slowly.',
 			with: {
 				Incline: { note: 'Sitting back on a raised bench with your arms hanging behind you. Your biceps start more stretched, and it\u2019s hard to cheat.' },
@@ -202,83 +201,82 @@ const MasterList = (function () {
 			how: 'Rest the backs of your upper arms on the sloped pad. Lower the weight until your arms are nearly straight, then curl it back up. The pad stops you swinging.',
 			with: { 'One arm': { drop: 'obliques', note: 'Lets you give each arm your full attention.' } } },
 		{ name: 'Concentration curls', type: 'Weights', also: 'concentration curl', main: 'biceps', helps: 'forearms',
-			fits: 'Dumbbell, Kettlebell, Cable, Neutral grip, Slow',
+			fits: 'Neutral grip, Slow',
 			how: 'Sit with your elbow braced against the inside of your thigh. Curl the weight toward your shoulder, squeeze, and lower it slowly. One arm at a time.' },
 		{ name: 'Wrist curl', type: 'Weights', also: 'forearm curl, wrist flexion, reverse wrist curl: Overhand', main: 'forearms', helps: '',
-			fits: `${BARS}, Seated, One arm, Overhand, Slow`,
+			fits: 'Barbell, Dumbbell, EZ bar, Cable, One arm, Overhand, Slow',
 			how: 'Rest your forearms on your thighs or a bench with your hands past the edge, palms up. Let the weight roll down toward your fingers, then curl your wrists up as far as they\u2019ll go.',
 			with: {
 				Overhand: { note: 'Also called reverse wrist curls: palms down. This works the top of your forearms, which is weaker, so go lighter.' },
 				'One arm': { drop: 'obliques', note: 'Lets you give each arm your full attention.' },
 			} },
 		{ name: 'Overhead extensions', type: 'Weights', also: 'overhead triceps extension, overhead tricep extension, triceps extension, tricep extension, french press', main: 'triceps', helps: 'forearms',
-			fits: `${BARS}, Kettlebell, Incline, Seated, Standing, One arm, Neutral grip, Slow`,
-			how: 'Hold the weight overhead with straight arms. Bend your elbows to lower it behind your head, keeping your upper arms close to your ears, then straighten them again.',
-			with: { Standing: { helps: 'abs' } } },
+			fits: 'Barbell, Dumbbell, EZ bar, Cable, Band, Seated, One arm, Slow',
+			how: 'Hold the weight overhead with straight arms. Bend your elbows to lower it behind your head, keeping your upper arms close to your ears, then straighten them again.', },
 		{ name: 'Skull crushers', type: 'Weights', also: 'skullcrusher, skull crusher, lying triceps extension, lying tricep extension', main: 'triceps', helps: 'forearms',
-			fits: `${BARS}, Incline, Decline, One arm, Close grip, Neutral grip, Slow`,
+			fits: 'Barbell, Dumbbell, EZ bar, Incline, Decline, One arm, Slow',
 			how: 'Lie on the bench with the weight over your shoulders. Bending only your elbows, lower it toward your forehead or just behind it, then straighten your arms.' },
 		{ name: 'Triceps pushdowns', type: 'Weights', also: 'pushdown, push down, tricep pushdown, triceps pressdown, tricep pressdown, rope pushdown', main: 'triceps', helps: 'forearms',
-			fits: 'Cable, Machine, Band, One arm, Underhand, Neutral grip, Paused, Slow',
+			fits: 'Cable, Band, One arm, Underhand, Neutral grip, Slow',
 			how: 'Stand facing the cable with your elbows tucked at your sides. Push the handle down until your arms are straight, then let it rise only as far as your elbows stay put.' },
 		{ name: 'Triceps kickbacks', type: 'Weights', also: 'kickback, tricep kickback', main: 'triceps', helps: 'rear shoulders',
-			fits: `${HAND_WEIGHTS}, Incline, One arm, Paused`,
+			fits: 'Dumbbell, Cable, Band, One arm, Paused',
 			how: 'Lean forward with your upper arm level with your body and your elbow bent. Straighten your arm behind you, pause, then bend it again without letting your elbow drop.' },
 		{ name: 'Farmer\u2019s carry', type: 'Weights', also: 'farmers walk, farmer walk, farmer carry, loaded carry, suitcase carry', main: 'forearms, traps', helps: 'abs, obliques, glutes, quads, calves, lower back',
-			fits: 'Barbell, Dumbbell, Kettlebell, One arm',
+			fits: 'Dumbbell, Kettlebell, One arm',
 			how: 'Pick up a heavy weight in each hand and walk with short, steady steps, standing tall with your shoulders back. Stop before your grip gives out.',
 			with: { 'One arm': { main: 'obliques', note: 'Also called a suitcase carry. With weight on one side only, the sides of your middle work hard to keep you upright.' } } },
 
 		// Legs
 		{ name: 'Squats', type: 'Weights', also: 'squat, back squat, bodyweight squat, air squat', main: 'quads, glutes', helps: 'hamstrings, inner thighs, lower back, calves',
-			fits: 'Barbell, Dumbbell, Kettlebell, Machine, Smith machine, Band, One leg, Wide stance, Narrow stance, Paused, Slow',
+			fits: 'Barbell, Dumbbell, Kettlebell, Machine, Smith machine, One leg, Wide stance, Narrow stance, Paused, Slow',
 			how: 'Feet about shoulder width with your toes turned out slightly. Sit down between your hips, keeping your chest up and your knees in line with your toes, until your thighs are about level with the floor. Push through your whole foot to stand.',
 			with: { 'One leg': { helps: 'side glutes', note: 'Also called a pistol squat, with the other leg held out in front. It takes a lot of balance, so hold on to something at first.' } } },
 		{ name: 'Front squats', type: 'Weights', also: 'front squat', main: 'quads', helps: 'glutes, hamstrings, upper back, abs, inner thighs, calves',
-			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Narrow stance, Paused, Slow',
+			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Paused, Slow',
 			how: 'Hold the weight across the front of your shoulders with your elbows high. Squat down keeping your body as upright as you can, then stand. If your elbows drop, the bar will roll forward.' },
 		{ name: 'Goblet squats', type: 'Weights', also: 'goblet squat', main: 'quads, glutes', helps: 'hamstrings, inner thighs, calves, abs, forearms',
-			fits: 'Dumbbell, Kettlebell, Wide stance, Narrow stance, Paused, Slow',
+			fits: 'Dumbbell, Kettlebell, Wide stance, Paused, Slow',
 			how: 'Hold one weight against your chest with both hands. Squat down between your knees with your chest up, elbows brushing the insides of your thighs, then stand. The weight in front helps you stay upright.' },
 		{ name: 'Split squats', type: 'Weights', also: 'split squat, static lunge', main: 'quads, glutes', helps: 'hamstrings, inner thighs, calves',
 			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Back foot raised, Paused, Slow',
 			how: 'Take a long step forward and stay there. Lower straight down until your back knee is just off the floor, then push up through your front foot. Do all of one side, then switch.',
 			with: { 'Back foot raised': { helps: 'side glutes', note: 'Also called Bulgarian split squats. With your back foot on a bench, the front leg does nearly all the work and balance is harder.' } } },
 		{ name: 'Lunges', type: 'Weights', also: 'lunge, walking lunge, forward lunge, reverse lunge', main: 'quads, glutes', helps: 'hamstrings, inner thighs, calves, side glutes',
-			fits: 'Barbell, Dumbbell, Kettlebell, Smith machine, Alternating, Slow',
+			fits: 'Barbell, Dumbbell, Kettlebell',
 			how: 'Step forward and lower until both knees are bent about 90\u00b0 and your back knee is just off the floor. Push off your front foot to come back, or step through to keep walking. Stepping backward is often easier on the knees.' },
 		{ name: 'Step-ups', type: 'Weights', also: 'step up, box step up', main: 'quads, glutes', helps: 'hamstrings, calves, side glutes',
-			fits: 'Barbell, Dumbbell, Kettlebell, Alternating, Slow',
+			fits: 'Barbell, Dumbbell, Kettlebell',
 			how: 'Put your whole foot on a sturdy box or bench and stand up on it, pushing with the top leg rather than springing off the floor. Lower yourself slowly.' },
 		{ name: 'Leg press', type: 'Weights', also: 'machine leg press, sled press', main: 'quads', helps: 'glutes, hamstrings, inner thighs, calves',
 			fits: 'One leg, Wide stance, Narrow stance, Paused, Slow',
 			how: 'With your feet about shoulder width on the platform, bend your knees toward your chest, then press away until your legs are nearly straight. Don\u2019t lock your knees or let your lower back curl off the seat.' },
 		{ name: 'Leg extensions', type: 'Weights', also: 'leg extension, quad extension, knee extension', main: 'quads', helps: '',
-			fits: 'Machine, Cable, Band, One leg, Paused, Slow',
+			fits: 'One leg, Paused, Slow',
 			how: 'Sit with the pad just above your ankles. Straighten your legs, squeeze at the top, and lower slowly.',
 			with: { 'One leg': { drop: 'side glutes', note: 'Lets you match your weaker leg to your stronger one.' } } },
 		{ name: 'Leg curls', type: 'Weights', also: 'leg curl, hamstring curl, lying leg curl, seated leg curl', main: 'hamstrings', helps: 'calves',
-			fits: 'Machine, Cable, Band, Seated, Standing, Lying, One leg, Slow',
+			fits: 'Band, Seated, Standing, Lying, One leg, Slow',
 			how: 'With the pad behind your ankles, bend your knees to bring your heels toward your backside, then let them back slowly. Keep your hips still.',
 			with: { 'One leg': { drop: 'side glutes', note: 'Lets you match your weaker leg to your stronger one.' } } },
 		{ name: 'Calf raises', type: 'Weights', also: 'calf raise, heel raise, calve raise', main: 'calves', helps: '',
-			fits: 'Barbell, Dumbbell, Kettlebell, Machine, Smith machine, Seated, Standing, One leg, Paused, Slow',
+			fits: 'Barbell, Dumbbell, Machine, Smith machine, Seated, One leg, Paused, Slow',
 			how: 'With the balls of your feet on a step, let your heels drop until you feel a stretch, then rise as high as you can. Pause at the top and lower slowly.',
 			with: { Seated: { note: 'With your knees bent, the big upper calf muscle relaxes and the flatter one beneath it does most of the work.' } } },
 		{ name: 'Hip thrusts', type: 'Weights', also: 'hip thrust', main: 'glutes', helps: 'hamstrings, quads, inner thighs',
-			fits: 'Barbell, Dumbbell, Kettlebell, Machine, Smith machine, Band, One leg, Paused',
+			fits: 'Barbell, Dumbbell, Machine, Smith machine, Band, One leg, Paused',
 			how: 'Sit with your upper back against a bench and the weight across your hips. Drive your hips up until your body is level from shoulders to knees, squeeze, and lower. Tuck your chin so you don\u2019t arch your back.' },
 		{ name: 'Glute bridges', type: 'Bodyweight', also: 'glute bridge, hip bridge, bridge, hip raise', main: 'glutes', helps: 'hamstrings, abs',
-			fits: 'Barbell, Dumbbell, Band, One leg, Weighted, Paused, Slow',
+			fits: 'Band, One leg, Weighted, Paused, Slow',
 			how: 'Lie on your back with your knees bent and feet flat. Push through your heels to lift your hips until your body is straight from shoulders to knees, squeeze, and lower.' },
 		{ name: 'Kettlebell swings', type: 'Weights', also: 'kettlebell swing, kb swing, swing, russian swing', main: 'glutes, hamstrings', helps: 'lower back, abs, front shoulders, forearms, quads',
 			fits: 'One arm, Alternating',
 			how: 'Hinge at your hips and swing the weight back between your legs, then snap your hips forward so it floats up to about chest height. The power comes from your hips; your arms only guide it.' },
 		{ name: 'Hip abductions', type: 'Weights', also: 'hip abduction, abductor, side leg raise, side lying leg raise, leg abduction', main: 'side glutes', helps: 'glutes',
-			fits: 'Cable, Machine, Band, Seated, Standing, Lying, One leg, Slow',
+			fits: 'Cable, Machine, Band, Seated, Standing, Lying, Slow',
 			how: 'Push your legs apart against the pads or band, or lift one leg out to the side. Pause, then come back slowly without tipping your hips.' },
 		{ name: 'Hip adductions', type: 'Weights', also: 'hip adduction, adductor, inner thigh squeeze', main: 'inner thighs', helps: '',
-			fits: 'Cable, Machine, Band, Seated, Standing, Lying, One leg, Slow',
+			fits: 'Cable, Machine, Band, Seated, Standing, Lying, Slow',
 			how: 'Squeeze your legs together against the pads, cable or band, pause, then let them apart slowly to a comfortable stretch.' },
 		{ name: 'Wall sit', type: 'Bodyweight', also: 'wall squat, wall sits', main: 'quads', helps: 'glutes, calves',
 			fits: 'One leg, Weighted',
@@ -286,15 +284,15 @@ const MasterList = (function () {
 
 		// Whole body
 		{ name: 'Thrusters', type: 'Weights', also: 'thruster, squat press, squat to press', main: 'quads, glutes, front shoulders', helps: 'triceps, side shoulders, hamstrings, abs, upper back, calves',
-			fits: 'Barbell, Dumbbell, Kettlebell, Band, One arm',
+			fits: 'Barbell, Dumbbell, Kettlebell, One arm',
 			how: 'Hold the weight at your shoulders and do a full squat. As you stand up fast, use that drive to press it overhead in one movement.' },
 		{ name: 'Burpees', type: 'Bodyweight', also: 'burpee', main: 'quads, chest', helps: 'front shoulders, triceps, glutes, abs, hamstrings, calves',
-			fits: 'One leg, Weighted, Slow',
+			fits: 'Weighted',
 			how: 'Squat down, put your hands on the floor, jump your feet back and do a push-up. Jump your feet in and leap up with your arms overhead. Step instead of jumping to make it easier.' },
 
 		// Middle
 		{ name: 'Crunches', type: 'Bodyweight', also: 'crunch, ab crunch', main: 'abs', helps: 'obliques',
-			fits: 'Cable, Machine, Decline, Kneeling, Weighted, Paused, Slow',
+			fits: 'Cable, Machine, Decline, Weighted, Slow',
 			how: 'Lie on your back with your knees bent. Curl your shoulders off the floor, bringing your ribs toward your hips, then lower slowly. It\u2019s a small movement; don\u2019t pull on your neck.' },
 		{ name: 'Sit-ups', type: 'Bodyweight', also: 'situp', main: 'abs', helps: 'hip flexors, obliques',
 			fits: 'Decline, Weighted, Slow',
@@ -312,25 +310,25 @@ const MasterList = (function () {
 			how: 'Lie on your side, propped on your forearm with your elbow under your shoulder. Lift your hips so your body makes a straight line, and hold. Do both sides.',
 			with: { Kneeling: { note: 'With your lower knee on the floor, there\u2019s less of your weight to hold up.' } } },
 		{ name: 'Leg raises', type: 'Bodyweight', also: 'leg raise, lying leg raise, hanging leg raise, knee raise, hanging knee raise, leg lift', main: 'abs, hip flexors', helps: 'obliques, quads',
-			fits: 'Incline, Lying, Weighted, Slow',
+			fits: 'Lying, Weighted, Slow',
 			how: 'Lying on your back or hanging from a bar, lift your legs together, then lower them slowly. Curl your hips up at the top to work your abs more. On the floor, keep your lower back pressed down; bend your knees if it lifts.' },
 		{ name: 'Russian twists', type: 'Bodyweight', also: 'russian twist, seated twist', main: 'obliques, abs', helps: 'hip flexors, lower back',
-			fits: 'Dumbbell, Kettlebell, Weighted, Slow',
+			fits: 'Weighted, Slow',
 			how: 'Sit leaning back slightly with your knees bent. Turn your shoulders from side to side, touching the floor beside you. Move from your ribs, not just your arms.' },
 		{ name: 'Bicycle crunches', type: 'Bodyweight', also: 'bicycle crunch, air bike', main: 'abs, obliques', helps: 'hip flexors',
 			fits: 'Slow',
 			how: 'Lie on your back with your hands by your ears and your legs up. Bring one elbow toward the opposite knee while straightening the other leg, then switch, as if pedalling slowly.' },
 		{ name: 'Mountain climbers', type: 'Bodyweight', also: 'mountain climber', main: 'abs, hip flexors', helps: 'quads, front shoulders, chest, obliques, hamstrings',
-			fits: 'Incline, Slow, Intervals',
+			fits: 'Incline, Intervals',
 			how: 'From the top of a push-up, drive one knee toward your chest, then switch legs quickly, as if running in place. Keep your hips low.' },
 		{ name: 'Dead bugs', type: 'Bodyweight', also: 'dead bug', main: 'abs', helps: 'hip flexors, obliques',
-			fits: 'Dumbbell, Band, Alternating, Slow',
+			fits: 'Weighted, Slow',
 			how: 'Lie on your back with your arms up and your knees over your hips. Lower one arm back and the opposite leg out without letting your lower back lift off the floor, then switch.' },
 		{ name: 'Side bends', type: 'Weights', also: 'side bend, oblique bend', main: 'obliques', helps: 'abs, lower back, forearms',
 			fits: 'Dumbbell, Kettlebell, Cable, Slow',
 			how: 'Hold a weight in one hand. Bend toward that side, then pull yourself upright again with the other side of your middle. Do both sides.' },
 		{ name: 'Wood chops', type: 'Weights', also: 'woodchop, wood chop, cable chop, woodchopper', main: 'obliques, abs', helps: 'front shoulders, lats, glutes',
-			fits: 'Dumbbell, Kettlebell, Cable, Band, Standing, Kneeling, Slow',
+			fits: 'Dumbbell, Cable, Band, Kneeling, Slow',
 			how: 'Pull the weight across your body in a diagonal line, from high on one side to low on the other, or the reverse. Turn your shoulders and hips together, with your arms nearly straight.' },
 
 		// Cardio
@@ -346,7 +344,7 @@ const MasterList = (function () {
 			how: 'Climbs work your glutes and calves; descents work your quads, which is why they\u2019re sore the next day. Take shorter steps going down.',
 			with: { Weighted: { helps: 'traps, abs', note: 'With a loaded pack, your back and shoulders share the work.' } } },
 		{ name: 'Jogging', type: 'Cardio', also: 'jog, run, running, treadmill, treadmill run, sprint', main: 'quads, calves', helps: 'hamstrings, glutes, hip flexors, shins, abs',
-			fits: 'Incline, Weighted, Intervals',
+			fits: 'Incline, Intervals',
 			how: 'Land with your foot under you rather than out in front, taking quick, light steps. Lean very slightly forward from your ankles and keep your hands loose.',
 			with: { Incline: { main: 'glutes, calves', note: 'Uphill, your glutes and calves work harder, with less pounding on your joints.' } } },
 		{ name: 'Indoor cycling', type: 'Cardio', also: 'cycling, bike, biking, stationary bike, exercise bike, spin, spinning, bicycle, bicycling', main: 'quads', helps: 'glutes, hamstrings, calves, hip flexors',
@@ -419,14 +417,20 @@ const MasterList = (function () {
 	const inOrder = names => [...new Set(names)].sort((a, b) => place(a) - place(b));
 	const place = name => { const i = MODIFIERS.findIndex(m => m.name === name); return i < 0 ? MODIFIERS.length : i; };
 
-	// Which to offer: the ones that suit it, or for an exercise of your own, whatever its type could use.
-	// Groups already settled by its name (the angle, in 'Incline bench press') are left out.
-	const FOR_TYPE = { Weights: name => !['Lying', 'Weighted', 'Assisted', 'Intervals'].includes(name), Bodyweight: name => !['Machine', 'Smith machine', 'EZ bar', 'Cable', 'Intervals'].includes(name), Cardio: name => ['Incline', 'Weighted', 'Intervals'].includes(name), Yoga: () => false };
-	function choices(name, type) {
-		const match = find(name), settled = new Set((match ? match.modifiers : []).map(m => modifier(m).group));
-		const suits = match ? new Set(list(match.exercise.fits)) : null, groups = new Map();
+	// Some can't go with some equipment: two hands share a bar, so there's no one-arm or neutral grip on one
+	const BAR = ['One arm', 'Alternating', 'Neutral grip'];
+	const CLASHES = { 'Barbell': BAR, 'EZ bar': BAR, 'Smith machine': BAR, 'Dumbbell': ['Wide grip'], 'Kettlebell': ['Wide grip'], 'Machine': ['Kneeling'] };
+	const ruledOut = names => new Set(names.flatMap(name => CLASHES[name] || []));
+	const together = names => inOrder(names.filter(name => !ruledOut(names).has(name)));  // without any the equipment rules out
+
+	// Which to offer: only the ones that suit it. For an exercise that isn't in the list, those are the ones
+	// you ticked for it (own). Left out: groups its name settles already (the angle, in 'Incline bench press'),
+	// and any that can't go with the equipment picked.
+	function choices(name, own = [], picked = []) {
+		const match = find(name), implied = match ? match.modifiers : [], settled = new Set(implied.map(m => modifier(m).group));
+		const suits = new Set(match ? list(match.exercise.fits) : own), out = ruledOut([...implied, ...picked]), groups = new Map();
 		for (const m of MODIFIERS) {
-			if (settled.has(m.group) || !(suits ? suits.has(m.name) : FOR_TYPE[type](m.name))) continue;
+			if (!suits.has(m.name) || settled.has(m.group) || out.has(m.name)) continue;
 			if (!groups.has(m.group)) groups.set(m.group, []);
 			groups.get(m.group).push(m.name);
 		}
@@ -484,5 +488,5 @@ const MasterList = (function () {
 		return { exercise, modifiers: all, how: exercise.how, main: at('main'), helps: at('helps'), notes };
 	}
 
-	return { MODIFIERS, MUSCLES, EXERCISES, find, choices, fullName, version, inOrder, about, named, muscles, list };
+	return { MODIFIERS, MUSCLES, EXERCISES, find, choices, together, fullName, version, inOrder, about, named, muscles, list };
 })();

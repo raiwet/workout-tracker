@@ -21,7 +21,7 @@ Live at **[raiwet.ca/workout-tracker](https://raiwet.ca/workout-tracker/)**, ser
 
 An exercise gets an (i) when its name matches one in `exercises.js`. Only whole names match, counting the other names listed there (`also`) and any modifiers in the name, so "Incline DB bench press" is found as Bench press with Incline and Dumbbell.
 
-**Modifiers** are saved with each workout, in the Sheet's Modifiers column, as `Dumbbell, Incline`. Never rename one: past workouts use the name. Older Sheets gain the column the next time a workout is saved.
+**Modifiers** are saved with each workout, in the Sheet's Modifiers column, as `Dumbbell, Incline`. Never rename one: past workouts use the name. Older Sheets gain the column the next time a workout is saved. Each exercise offers only the ones in its `fits`, less any the equipment rules out (`CLASHES`). An exercise that isn't in the list offers the ones ticked for it, kept in the Exercises tab's Modifiers column.
 
 **Where the muscles come from:**
 

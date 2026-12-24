@@ -12,7 +12,7 @@ const Workouts = (function () {
 		['Time (min)', 'General'], ['Distance', 'General'], ['Distance unit', '@'], ['Intensity', 'General'],
 		['Notes', '@'], ['Logged', '@'],
 	];
-	const EXERCISE_COLUMNS = [['Name', '@'], ['Type', '@'], ['Unit', '@'], ['Video', '@'], ['Description', '@']];
+	const EXERCISE_COLUMNS = [['Name', '@'], ['Type', '@'], ['Unit', '@'], ['Video', '@'], ['Description', '@'], ['Modifiers', '@']];
 
 	// The kinds of exercise, in the order they're listed. Bodyweight ones count reps or time held
 	// (their unit is 'reps' or 'time'); Cardio's unit is its distance unit.
@@ -97,7 +97,7 @@ const Workouts = (function () {
 			if (!name || seen.has(name.toLowerCase())) continue;
 			seen.add(name.toLowerCase());
 			const type = typeOf(row[i('Type')]), unit = String(row[i('Unit')] || '');
-			list.push({ name, type, unit: type === 'Bodyweight' && unit !== 'time' ? 'reps' : unit, video: i('Video') < 0 ? '' : String(row[i('Video')] || '').trim(), about: i('Description') < 0 ? '' : String(row[i('Description')] || '').trim() });
+			list.push({ name, type, unit: type === 'Bodyweight' && unit !== 'time' ? 'reps' : unit, video: i('Video') < 0 ? '' : String(row[i('Video')] || '').trim(), about: i('Description') < 0 ? '' : String(row[i('Description')] || '').trim(), fits: i('Modifiers') < 0 ? [] : MasterList.list(String(row[i('Modifiers')] || '')) });
 		}
 		return list;
 	}

@@ -199,6 +199,11 @@
 					<section class="part">
 					<h3>Exercises</h3>
 					<div class="row" style="margin-top: 0"><button type="button" id="add-exercise">Add an exercise</button></div>
+					<div id="merges" hidden>
+						<h4>Can be merged</h4>
+						<p class="muted">These look like another exercise with modifiers, or the same one by another name. Merging moves their workouts over.</p>
+						<div id="merge-list"></div>
+					</div>
 					<div id="exercise-list"></div>
 					</section>
 					<section class="part">
@@ -232,6 +237,10 @@
 						</div>
 					</fieldset>
 					<div><label for="new-about">Description <span class="muted">(optional)</span></label><textarea id="new-about" rows="3" maxlength="600" placeholder="How to do it, what to watch for…"></textarea></div>
+					<details class="modifiers" id="new-modifiers">
+						<summary>Modifiers that suit it <span class="muted">(optional)</span></summary>
+						<div id="new-modifier-groups"></div>
+					</details>
 					<div><label for="new-video">Demo video <span class="muted">(optional)</span></label><input id="new-video" type="text" inputmode="url" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="https://youtube.com/shorts/…"></div>
 					<p class="muted" id="new-status" role="status"></p>
 					<div class="row"><button class="main" id="new-save">Add</button></div>
@@ -283,11 +292,12 @@
 					<h3>Modifiers</h3>
 					<p>Modifiers are for the different ways of doing an exercise, like <b>Incline</b>, <b>Dumbbell</b> or <b>One arm</b>, so your list can have one <b>Bench press</b> rather than six. Pick the exercise, tap <b>Modifiers</b>, and pick as many as you need, one from each group. Tap one again to take it off.</p>
 					<ul>
-						<li>You only see the ones that suit the exercise. One of your own that isn't in the list shows them all.</li>
+						<li>You only see the ones that suit the exercise, and the equipment you picked. For one of your own that isn't in the tracker's list, tick the ones that suit it in <b>Settings → Exercises → Edit</b>.</li>
 						<li>Next time, it starts with the modifiers you used last, and the weight and reps you last did with just those.</li>
 						<li><b>History</b> shows the full name, like <i>Incline dumbbell bench press</i>.</li>
 						<li><b>Progress</b> charts each combination on its own, so progress on one doesn't hide the other. Tap the picked one again to see them all together.</li>
 						<li>To add them to a past workout, tap Edit beside it.</li>
+						<li>If you have variations as exercises of their own, like <i>Decline push-ups</i>, they're listed in <b>Settings → Exercises</b> under <b>Can be merged</b>. Merging moves their workouts to the main exercise, with the modifier added.</li>
 					</ul>
 					</section>
 					<section class="part">
