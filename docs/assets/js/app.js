@@ -2,6 +2,7 @@
 	const { $, el, newId, today, growToFit, pencilButton, binButton, saved, saveRows, replaceRows, deleteRows, view, say, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
 	const STORAGE_KEY = 'workout-tracker';
 	const niceDate = date => Tracker.niceDate(date, { weekday: true });
+	const titleOf = entry => MasterList.fullName(entry.exercise, Workouts.modifiersOf(entry));  // 'Incline dumbbell bench press'
 
 	// ── What's kept on this device ───────────────
 	// entries: every workout. queue: changes the Sheet hasn't got yet.
@@ -104,10 +105,12 @@
 		else if (form) $('exercise').value = form.exercise;
 	}
 
-	// Starts a workout with your sets from last time
-	function startExercise(name, from) {
+	// Starts a workout with your modifiers and sets from last time; or with these modifiers, and your sets
+	// from the last time you used just those
+	function startExercise(name, from, modifiers) {
 		const found = exercise(name), type = from ? from.type : found ? found.type : 'Weights';
-		const last = from || Workouts.latest(data.entries, name, editing);
+		const last = from || Workouts.latest(data.entries, name, editing, modifiers);
+		modifiers = modifiers || Workouts.modifiersOf(last);
 		const copy = s => ({ weight: s.weight, unit: s.unit, reps: s.reps, hold: s.hold === undefined ? '' : s.hold, duration: s.duration, intensity: s.intensity, distance: s.distance, distUnit: s.distUnit });
 		// Editing shows every set. A new workout starts with one set, at the weight and reps you used last
 		let sets = last && last.sets.length ? (from ? last.sets : last.sets.slice(-1)).map(copy) : [];
@@ -116,11 +119,95 @@
 		// Bodyweight: reps or seconds held, as the exercise is set up (or as it was logged, when editing)
 		const secs = type === 'Bodyweight' && (from ? Workouts.timed(from) : found ? found.unit === 'time' : last ? Workouts.timed(last) : false);
 		if (type === 'Bodyweight' && !sets.length) sets = [{ reps: '', hold: '' }];
-		if (type === 'Weights' && !sets.length) sets = [{ weight: '', unit: (found && found.unit) || data.settings.unit, reps: '' }];
-		form = { exercise: name, type, secs, sets, notes: from ? from.notes : '', unit: sets[0].unit || data.settings.unit, distUnit: sets[0].distUnit || 'km' };
+		if (type === 'Weights' && !sets.length) {
+			const any = Workouts.latest(data.entries, name);  // new modifiers: still in the unit you use for it
+			sets = [{ weight: '', unit: (found && found.unit) || (any && any.sets[0] && any.sets[0].unit) || data.settings.unit, reps: '' }];
+		}
+		form = { exercise: name, type, secs, sets, modifiers: modifiers.slice(), touched: !!from, notes: from ? from.notes : '', unit: sets[0].unit || data.settings.unit, distUnit: sets[0].distUnit || 'km' };
 		showVideo(found);
-		$('last-time').textContent = from ? '' : last ? `Last time, ${niceDate(last.date)}: ${Workouts.summary(last)}` : 'First time logging this one.';
+		showLastTime();
+		renderModifiers();
 		renderForm();
+	}
+
+	// What you did last time, with the same modifiers if you have before
+	function showLastTime() {
+		const past = modifiers => Workouts.latest(data.entries, form.exercise, null, modifiers), same = past(form.modifiers), any = same || past();
+		const said = entry => `${niceDate(entry.date)}: ${Workouts.summary(entry)}`;
+		$('last-time').textContent = editing ? '' : same ? `Last time, ${said(same)}`
+			: any ? `First time ${form.modifiers.length ? 'with these modifiers' : 'with no modifiers'}. ${titleOf(any)}, ${said(any)}` : 'First time logging this one.';
+	}
+
+	// ── Modifiers ────────────────────────────────
+	// Pills in groups (equipment, angle, grip…), one from each. Only the ones that suit the exercise.
+
+	function renderModifiers() {
+		const groups = form ? MasterList.choices(form.exercise, form.type).map(([group, names]) => [group, names.slice()]) : [];
+		// Any it was logged with that aren't offered (typed into the Sheet, say) are still shown, so they can be taken off
+		for (const name of form ? form.modifiers : []) {
+			if (groups.some(([, names]) => names.includes(name))) continue;
+			const known = MasterList.MODIFIERS.find(m => m.name === name), label = known ? known.group : name;
+			const group = groups.find(([other]) => other === label);
+			if (group) group[1].push(name); else groups.push([label, [name]]);
+		}
+		$('modifiers').hidden = !groups.length;
+		$('modifier-groups').replaceChildren(...groups.map(([group, names]) => {
+			const pills = el('div', { className: 'choices' }, ...names.map(name => {
+				const input = el('input', { type: 'radio', name: `modifier-${group}`, value: name, checked: form.modifiers.includes(name) });
+				return el('label', {}, input, el('span', { textContent: name }));
+			}));
+			pills.dataset.unpick = '';  // tapping a picked one takes it off (choices.js)
+			return el('fieldset', { className: 'modifier-group' }, el('legend', { textContent: group }), pills);
+		}));
+		showModifiers();
+	}
+	const showModifiers = () => { $('modifiers-picked').textContent = form && form.modifiers.length ? MasterList.version(form.modifiers) : 'none'; };
+	$('modifier-groups').addEventListener('change', () => {
+		const { exercise, notes } = form, picked = MasterList.inOrder([...$('modifier-groups').querySelectorAll('input:checked')].map(input => input.value));
+		if (!form.touched) {
+			// Nothing typed yet: fill in the sets from the last time with these. The pills stay as they are
+			const open = $('modifiers').open;
+			startExercise(exercise, null, picked);
+			form.notes = $('notes').value = notes;
+			$('modifiers').open = open;
+			const again = [...$('modifier-groups').querySelectorAll('input:checked')].pop();
+			if (again) again.focus({ preventScroll: true });
+			return;
+		}
+		form.modifiers = picked;
+		showLastTime();
+		showModifiers();
+	});
+
+	// ── What an exercise is, and its muscles ─────
+	// From the master list (exercises.js), for any exercise whose name matches one there
+
+	const INFO_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16.5v-5"/><path d="M12 7.6v.01"/></svg>';
+	function openExerciseGuide(name, modifiers = []) {
+		const about = MasterList.about(name, modifiers);
+		if (!about) return;
+		const inWords = muscles => MasterList.named(muscles).map((name, i) => i ? name[0].toLowerCase() + name.slice(1) : name).join(', ');
+		$('exercise-guide-title').textContent = MasterList.fullName(name, modifiers);
+		const listed = MasterList.find(name).exercise.name;
+		$('exercise-guide-listed').hidden = name.toLowerCase() === listed.toLowerCase();
+		$('exercise-guide-listed').textContent = `In the list as ${listed}.`;
+		$('body-front').replaceChildren(Body.draw('front', about.main, about.helps));
+		$('body-back').replaceChildren(Body.draw('back', about.main, about.helps));
+		$('main-muscles').textContent = inWords(about.main);
+		$('helping-muscles').textContent = inWords(about.helps);
+		$('helping-row').hidden = !about.helps.length;
+		$('exercise-guide-how').textContent = about.how;
+		$('modifier-notes').hidden = !about.notes.length;
+		$('modifier-notes-list').replaceChildren(...about.notes.flatMap(([modifier, note]) => [el('dt', { textContent: modifier }), el('dd', { textContent: note })]));
+		$('exercise-guide').showModal();
+		$('exercise-guide').querySelector('.dialog-body').scrollTop = 0;
+	}
+	$('open-exercise-guide').addEventListener('click', () => { if (form) openExerciseGuide(form.exercise, form.modifiers); });
+	function infoButton(name) {
+		const button = el('button', { type: 'button', className: 'icon-btn', innerHTML: INFO_ICON });
+		button.setAttribute('aria-label', `About ${name}`);
+		button.addEventListener('click', () => openExerciseGuide(name));
+		return button;
 	}
 
 	function clearForm() {
@@ -128,12 +215,15 @@
 		editing = null;
 		$('exercise').value = '';
 		$('last-time').textContent = '';
+		$('modifiers').open = false;
 		showVideo(null);
+		renderModifiers();
 		renderForm();
 	}
 
 	// The demo video for the exercise, if it has one: opens in the YouTube app, or a new tab
 	function showVideo(ex) {
+		$('open-exercise-guide').hidden = !(form && MasterList.find(form.exercise));
 		$('exercise-about').textContent = ex && ex.about ? ex.about : '';
 		$('exercise-about').hidden = !(ex && ex.about);
 		const ok = !!(ex && /^https?:\/\//i.test(ex.video || ''));
@@ -157,6 +247,7 @@
 			let next = now === '' ? (sign > 0 ? (field === 'intensity' ? 5 : by) : 0) : Workouts.round(now + sign * by, 3);
 			next = Math.max(field === 'intensity' ? 1 : 0, Math.min(field === 'intensity' ? 10 : Infinity, next));
 			input.value = Workouts.format(next);
+			form.touched = true;
 			write(next);
 		};
 		const minus = el('button', { type: 'button', textContent: '−' }), plus = el('button', { type: 'button', textContent: '+' });
@@ -164,7 +255,7 @@
 		plus.setAttribute('aria-label', 'More ' + label);
 		minus.addEventListener('click', () => bump(-1));
 		plus.addEventListener('click', () => bump(1));
-		input.addEventListener('input', () => write(Workouts.toNumber(input.value)));
+		input.addEventListener('input', () => { form.touched = true; write(Workouts.toNumber(input.value)); });
 		input.addEventListener('focus', () => input.select());
 		box.replaceChildren(minus, input, plus);
 	}
@@ -243,17 +334,19 @@
 	$('notes').addEventListener('input', () => { form.notes = $('notes').value; growToFit($('notes')); });
 	$('add-set').addEventListener('click', () => {
 		const last = form.sets[form.sets.length - 1];
+		form.touched = true;
 		form.sets.push({ weight: last.weight, unit: form.unit, reps: last.reps });
 		renderForm();  // no focus, so the keyboard stays closed
 	});
 	$('add-bodyweight-set').addEventListener('click', () => {
 		const last = form.sets[form.sets.length - 1];
+		form.touched = true;
 		form.sets.push({ reps: last.reps, hold: last.hold });
 		renderForm();
 	});
 
 	// Two workouts are the same if nothing you can change differs
-	const same = (a, b) => JSON.stringify([a.date, a.exercise, a.notes, a.sets]) === JSON.stringify([b.date, b.exercise, b.notes, b.sets]);
+	const same = (a, b) => JSON.stringify([a.date, a.exercise, Workouts.modifiersOf(a), a.notes, a.sets]) === JSON.stringify([b.date, b.exercise, Workouts.modifiersOf(b), b.notes, b.sets]);
 
 	$('save').addEventListener('click', () => {
 		if (!form) return;
@@ -275,11 +368,11 @@
 			sets = [{ duration: s.duration, intensity: s.intensity, distance: s.distance, distUnit: form.distUnit }];
 		}
 		const old = editing && data.entries[editing];
-		const entry = { id: editing || newId(), date: $('date').value || today(), exercise: form.exercise, type: form.type, notes: form.notes.trim(), logged: old ? old.logged : new Date().toISOString(), sets };
+		const entry = { id: editing || newId(), date: $('date').value || today(), exercise: form.exercise, modifiers: form.modifiers, type: form.type, notes: form.notes.trim(), logged: old ? old.logged : new Date().toISOString(), sets };
 		if (old && same(old, entry)) { clearForm(); return; }  // nothing changed: just close it
 		data.entries[entry.id] = entry;
 		queue({ type: 'save', id: entry.id });
-		say(`${old ? 'Updated' : 'Saved'} ${entry.exercise}.`);
+		say(`${old ? 'Updated' : 'Saved'} ${titleOf(entry)}.`);
 		clearForm();
 		sync();
 	});
@@ -293,7 +386,7 @@
 		$('date').value = entry.date;
 		if (!exercise(entry.exercise)) data.exercises.push({ name: entry.exercise, type: entry.type, unit: entry.type === 'Bodyweight' ? (Workouts.timed(entry) ? 'time' : 'reps') : '', video: '' }), renderExercisePicker();
 		$('exercise').value = entry.exercise;
-		$('editing-name').textContent = `${entry.exercise}, ${niceDate(entry.date)}`;
+		$('editing-name').textContent = `${titleOf(entry)}, ${niceDate(entry.date)}`;
 		startExercise(entry.exercise, entry);
 		scrollTo({ top: 0, behavior: 'smooth' });
 	}
@@ -304,7 +397,7 @@
 		if (!entry) return;
 		const change = type => { queue({ type, id: entry.id }); renderAll(); sync(); };
 		askDelete('workout', {
-			name: entry.exercise,
+			name: titleOf(entry),
 			details: niceDate(entry.date),
 			remove: () => { delete data.entries[entry.id]; clearForm(); change('delete'); },
 			restore: () => { data.entries[entry.id] = entry; change('save'); },
@@ -316,9 +409,9 @@
 		return el('div', { className: 'day' },
 			el('p', { className: 'day-name', textContent: heading || niceDate(date) }),
 			...entries.map(e => {
-				const button = pencilButton(`Edit ${e.exercise}`, () => edit(e.id));
+				const button = pencilButton(`Edit ${titleOf(e)}`, () => edit(e.id));
 				return el('div', { className: 'entry' },
-					el('div', {}, el('b', { textContent: e.exercise }), el('span', { className: 'muted', textContent: Workouts.summary(e) }), ...(e.notes ? [el('span', { className: 'muted', textContent: e.notes })] : [])),
+					el('div', {}, el('b', { textContent: titleOf(e) }), el('span', { className: 'muted', textContent: Workouts.summary(e) }), ...(e.notes ? [el('span', { className: 'muted', textContent: e.notes })] : [])),
 					button);
 			}));
 	}
@@ -328,7 +421,7 @@
 		const list = Workouts.sorted(data.entries).filter(e => e.date === date).reverse();  // in the order you did them
 		$('day-summary').replaceChildren(...(list.length ? [dayBlock(date, list, date === today() ? 'Today so far' : `Saved for ${niceDate(date)}`)] : []));
 	}
-	$('date').addEventListener('change', () => { if (form && !editing) startExercise(form.exercise); renderDay(); });
+	$('date').addEventListener('change', () => { if (form && !editing && !form.touched) startExercise(form.exercise, null, form.modifiers); renderDay(); });
 
 	// ── History ──────────────────────────────────
 
@@ -352,6 +445,7 @@
 	// ── Progress ─────────────────────────────────
 
 	let metric = {};
+	const pickedVersion = {};  // which modifiers are charted for each exercise; '*' is all of them together. Starts with the last used
 	function renderProgress() {
 		const done = [...new Set(Object.values(data.entries).map(e => e.exercise))];
 		const of = type => done.filter(n => (Workouts.latest(data.entries, n) || {}).type === type).sort((a, b) => a.localeCompare(b));
@@ -359,11 +453,22 @@
 		const name = $('progress-exercise').value;
 		if (!name) {
 			$('progress-metric').replaceChildren();
+			$('progress-version').replaceChildren();
 			$('stats').replaceChildren();
 			$('chart').replaceChildren(el('p', { className: 'muted', textContent: 'Log a workout to see your progress here.' }));
 			return;
 		}
-		const last = Workouts.latest(data.entries, name), type = last.type === 'Bodyweight' && Workouts.timed(last) ? 'BodyweightTime' : last.type, options = Workouts.METRICS[type];
+		// Each version has its own line, so 20 kg on an incline doesn't look like a step back from 40 kg flat
+		const versions = Workouts.versions(data.entries, name), key = modifiers => modifiers.join();
+		if (pickedVersion[name] === undefined || (pickedVersion[name] !== '*' && !versions.some(v => key(v) === pickedVersion[name]))) pickedVersion[name] = key(versions[0]);
+		const version = versions.length > 1 ? versions.find(v => key(v) === pickedVersion[name]) : undefined;  // none picked: all together
+		$('progress-version').hidden = versions.length < 2;
+		$('progress-version').replaceChildren(...(versions.length < 2 ? [] : versions).map(modifiers => {
+			const input = el('input', { type: 'radio', name: 'version', value: key(modifiers), checked: modifiers === version });
+			input.addEventListener('change', () => { pickedVersion[name] = input.checked ? input.value : '*'; renderProgress(); });
+			return el('label', {}, input, el('span', { textContent: MasterList.version(modifiers) || 'No modifiers' }));
+		}));
+		const last = Workouts.latest(data.entries, name, null, version), type = last.type === 'Bodyweight' && Workouts.timed(last) ? 'BodyweightTime' : last.type, options = Workouts.METRICS[type];
 		const chosen = metric[type] && options.some(o => o[0] === metric[type]) ? metric[type] : options[0][0];
 		$('progress-metric').replaceChildren(...options.map(([value, label]) => {
 			const input = el('input', { type: 'radio', name: 'metric', value, checked: value === chosen });
@@ -372,7 +477,7 @@
 		}));
 		const unit = chosen === 'distance' ? last.sets[0].distUnit : data.settings.unit;
 		const label = { heaviest: unit, total: unit, reps: 'reps', best: 'reps', hold: 's', longest: 's', duration: 'min', distance: unit, intensity: '' }[chosen];
-		const points = Workouts.series(data.entries, name, chosen, unit);
+		const points = Workouts.series(data.entries, name, chosen, unit, version);
 		if (!points.length) {
 			$('chart').replaceChildren(el('p', { className: 'muted', textContent: 'No numbers for this yet.' }));
 			$('stats').replaceChildren();
@@ -433,7 +538,7 @@
 				});
 			});
 			const bits = [type === 'Bodyweight' ? (item.unit === 'time' ? 'time held' : 'reps') : '', item.about ? 'description' : '', item.video ? 'video' : ''].filter(Boolean).join(' · ');
-			return el('div', { className: 'list-item' }, el('span', { className: 'exercise-name' }, item.name, ...(bits ? [el('span', { className: 'muted exercise-details', textContent: bits })] : [])), el('span', { className: 'item-buttons' }, edit, remove));
+			return el('div', { className: 'list-item' }, el('span', { className: 'exercise-name' }, item.name, ...(bits ? [el('span', { className: 'muted exercise-details', textContent: bits })] : [])), el('span', { className: 'item-buttons' }, ...(MasterList.find(item.name) ? [infoButton(item.name)] : []), edit, remove));
 		}))));
 	}
 
@@ -459,9 +564,28 @@
 		$('new-about').value = existing ? existing.about || '' : '';
 		showProblem('');
 		showMeasure();
+		const have = new Set(data.exercises.map(x => (MasterList.find(x.name) || {}).exercise));
+		$('exercise-names').replaceChildren(...(existing ? [] : MasterList.EXERCISES.filter(x => !have.has(x))).map(x => el('option', { value: x.name })));
+		$('new-match').hidden = true;
 		$('new-exercise').showModal();
 		if (!existing) $('new-name').focus();
 	}
+	// While naming one: suggests names from the master list, picks the type of the one it matches, and says
+	// if it's one you have already with a modifier (so 'Incline bench press' needn't be added)
+	function showMatch() {
+		const match = MasterList.find($('new-name').value);
+		let text = '';
+		if (match) {
+			const { exercise: found, modifiers } = match, name = $('new-name').value.trim().toLowerCase();
+			const have = data.exercises.find(x => x.name !== changingName && x.name.toLowerCase() !== name && (MasterList.find(x.name) || {}).exercise === found && !MasterList.find(x.name).modifiers.length);
+			if (!changingName) { document.querySelector(`[name=new-type][value=${found.type}]`).checked = true; showMeasure(); }
+			text = have ? modifiers.length ? `You have ${have.name} already. You could log this as ${have.name} with the ${MasterList.version(modifiers).toLowerCase()} modifier${modifiers.length > 1 ? 's' : ''} instead.` : `This looks like ${have.name}, which you have already.`
+				: 'In the list, so it gets a description and a picture of its muscles.';
+		}
+		$('new-match').textContent = text;
+		$('new-match').hidden = !text;
+	}
+	$('new-name').addEventListener('input', showMatch);
 	const showProblem = formProblem('new');  // said in the pop-up itself, beside the box it's about
 	// Accepts a link with or without https://, like youtube.com/shorts/…
 	function videoLink(text) {

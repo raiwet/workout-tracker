@@ -7,7 +7,7 @@ const Workouts = (function () {
 
 	// The Sheet's columns, with their number formats ('@' is plain text)
 	const SET_COLUMNS = [
-		['Entry ID', '@'], ['Date', 'yyyy-mm-dd'], ['Exercise', '@'], ['Type', '@'], ['Set', '0'],
+		['Entry ID', '@'], ['Date', 'yyyy-mm-dd'], ['Exercise', '@'], ['Modifiers', '@'], ['Type', '@'], ['Set', '0'],
 		['Weight', 'General'], ['Unit', '@'], ['Weight (kg)', 'General'], ['Reps', '0'], ['Hold (sec)', 'General'],
 		['Time (min)', 'General'], ['Distance', 'General'], ['Distance unit', '@'], ['Intensity', 'General'],
 		['Notes', '@'], ['Logged', '@'],
@@ -43,13 +43,17 @@ const Workouts = (function () {
 	const toKg = (weight, unit) => unit === 'lb' ? weight * KG_PER_LB : weight;
 	const inUnit = (weightKg, unit) => unit === 'lb' ? weightKg / KG_PER_LB : weightKg;
 
+	// A workout's modifiers (incline, dumbbell…). Workouts logged before there were any have none.
+	const modifiersOf = entry => (entry && entry.modifiers) || [];
+	const sameModifiers = (a, b) => a.join() === b.join();
+
 	// ── To and from the Sheet ────────────────────
 
 	function rows(entry) {
 		return entry.sets.map((s, i) => {
 			const t = entry.type, w = t === 'Weights' ? s.weight : '', d = t === 'Cardio' ? s.distance : '';
 			const has = v => v === undefined ? '' : v;
-			return [entry.id, entry.date, entry.exercise, t, i + 1,
+			return [entry.id, entry.date, entry.exercise, modifiersOf(entry).join(', '), t, i + 1,
 				w, w === '' ? '' : s.unit, w === '' ? '' : round(toKg(w, s.unit)), t === 'Weights' || t === 'Bodyweight' ? has(s.reps) : '', t === 'Bodyweight' ? has(s.hold) : '',
 				t === 'Cardio' || t === 'Yoga' ? has(s.duration) : '', d, d === '' ? '' : s.distUnit, t === 'Cardio' ? has(s.intensity) : '',
 				i === 0 ? entry.notes : '', entry.logged];
@@ -66,7 +70,7 @@ const Workouts = (function () {
 			const id = String(get(row, 'Entry ID')).trim();
 			if (!id) continue;
 			const e = entries[id] || (entries[id] = {
-				id, date: String(get(row, 'Date')).slice(0, 10), exercise: String(get(row, 'Exercise')),
+				id, date: String(get(row, 'Date')).slice(0, 10), exercise: String(get(row, 'Exercise')), modifiers: MasterList.inOrder(MasterList.list(String(get(row, 'Modifiers')))),
 				type: typeOf(get(row, 'Type')), notes: '', logged: String(get(row, 'Logged')), sets: [],
 			});
 			if (!e.notes && get(row, 'Notes') !== '') e.notes = String(get(row, 'Notes'));
@@ -102,7 +106,14 @@ const Workouts = (function () {
 
 	const newestFirst = (a, b) => b.date.localeCompare(a.date) || String(b.logged).localeCompare(String(a.logged));
 	const sorted = entries => Object.values(entries).sort(newestFirst);
-	const latest = (entries, exercise, except) => sorted(entries).find(e => e.exercise === exercise && e.id !== except);
+	// The last time you did an exercise; with modifiers given, the last time with just those
+	const latest = (entries, exercise, except, modifiers) => sorted(entries).find(e => e.exercise === exercise && e.id !== except && (!modifiers || sameModifiers(modifiersOf(e), modifiers)));
+	// Each set of modifiers an exercise has been logged with, the last used first
+	function versions(entries, exercise) {
+		const all = new Map();
+		for (const e of sorted(entries)) if (e.exercise === exercise && !all.has(modifiersOf(e).join())) all.set(modifiersOf(e).join(), modifiersOf(e));
+		return [...all.values()];
+	}
 
 	function summary(entry) {
 		if (entry.type === 'Yoga') {
@@ -143,11 +154,11 @@ const Workouts = (function () {
 		Yoga: [['duration', 'Time']],
 	};
 
-	// One value per day. unit: kg or lb for weights, km, mi or m for distance.
-	function series(entries, exercise, metric, unit) {
+	// One value per day. unit: kg or lb for weights, km, mi or m for distance. modifiers: only the workouts with just those.
+	function series(entries, exercise, metric, unit, modifiers) {
 		const days = {};
 		for (const e of Object.values(entries)) {
-			if (e.exercise !== exercise) continue;
+			if (e.exercise !== exercise || (modifiers && !sameModifiers(modifiersOf(e), modifiers))) continue;
 			const best = days[e.date] || (days[e.date] = []);
 			for (const set of e.sets) {
 				let value = '';
@@ -186,5 +197,5 @@ const Workouts = (function () {
 		return `<svg width="${width}" height="${height}" role="img" aria-label="Chart">${ticks}${line}${dots}${dates}</svg>`;
 	}
 
-	return { SETS, EXERCISES, SET_COLUMNS, EXERCISE_COLUMNS, STARTERS, BODYWEIGHT_STARTERS, TYPES, BY_NAME, typeName, timed, METRICS, toNumber, round, format, rows, fromTable, exercisesFrom, sorted, latest, summary, series, chart };
+	return { SETS, EXERCISES, SET_COLUMNS, EXERCISE_COLUMNS, STARTERS, BODYWEIGHT_STARTERS, TYPES, BY_NAME, typeName, timed, METRICS, toNumber, round, format, rows, fromTable, exercisesFrom, modifiersOf, sameModifiers, sorted, latest, versions, summary, series, chart };
 })();

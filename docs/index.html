@@ -4,6 +4,9 @@
 	Logs workouts and charts progress. Saves on the device first, then to your
 	own Google Sheet through sheet-script.gs (setup is in the Guide).
 
+	Exercises in the master list (exercises.js) get an (i) button: how to do it, and a drawing
+	of its muscles (body.js). Modifiers, like incline or dumbbell, are saved with each workout.
+
 	The Sheet has a row per set, in a tab called "Sets", the exercise list in a
 	tab called "Exercises", and your unit and weight steps in "Workout settings".
 -->
@@ -46,6 +49,7 @@
 		<script src="/projects/assets/js/2026-12-23/install.js" defer></script>  <!-- works offline, and can be installed -->
 		<script src="/projects/assets/js/2026-12-23/pin.js" defer></script>  <!-- the tab bar stays at the top while scrolling -->
 		<script src="/projects/assets/js/2026-12-23/copy.js" defer></script>  <!-- copy buttons in boxes marked data-copy -->
+		<script src="/projects/assets/js/2026-12-23/choices.js" defer></script>  <!-- modifiers un-pick on a second tap -->
 </head>
 	<body>
 		<nav class="nav" id="site-nav" data-logo></nav>
@@ -73,7 +77,10 @@
 				</div>
 				<div class="pair log-top">
 					<div><label for="date">Date</label><input id="date" type="date"></div>
-					<div><label for="exercise">Exercise</label><select id="exercise"></select></div>
+					<div>
+						<label for="exercise">Exercise</label>
+						<div class="exercise-row"><select id="exercise"></select><button type="button" class="icon-btn" id="open-exercise-guide" aria-label="How to do it, and the muscles it works" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 16.5v-5"/><path d="M12 7.6v.01"/></svg></button></div>
+					</div>
 				</div>
 				<div class="exercise-info">
 					<p class="hint muted" id="last-time"></p>
@@ -82,6 +89,11 @@
 				</div>
 
 				<div id="entry-form" hidden>
+					<details class="modifiers" id="modifiers">
+						<summary>Modifiers: <span id="modifiers-picked">none</span></summary>
+						<div id="modifier-groups"></div>
+					</details>
+
 					<div id="weights">
 						<div class="units">
 							<span class="muted">Weights in</span>
@@ -137,6 +149,7 @@
 			<!-- ── Progress ────────────────────────── -->
 			<section id="view-progress" hidden>
 				<div><label for="progress-exercise">Exercise</label><select id="progress-exercise"></select></div>
+				<div class="choices" id="progress-version" role="radiogroup" aria-label="Modifiers" data-unpick hidden></div>
 				<div class="choices" id="progress-metric"></div>
 				<div class="chart" id="chart"></div>
 				<dl class="stats" id="stats"></dl>
@@ -201,7 +214,7 @@
 			<dialog id="new-exercise" aria-labelledby="new-title">
 				<div class="dialog-head"><h2 id="new-title">New exercise</h2><button type="button" data-close>Cancel</button></div>
 				<form class="dialog-body" id="new-form" novalidate>
-					<div><label for="new-name">Name</label><input id="new-name" type="text" autocomplete="off" maxlength="40"></div>
+					<div><label for="new-name">Name</label><input id="new-name" type="text" autocomplete="off" maxlength="40" list="exercise-names"><datalist id="exercise-names"></datalist><p class="field-note muted" id="new-match" role="status" hidden></p></div>
 					<fieldset>
 						<legend>Type</legend>
 						<div class="choices">
@@ -225,6 +238,30 @@
 				</form>
 			</dialog>
 
+			<!-- ── What an exercise is, and its muscles ── -->
+			<dialog id="exercise-guide" aria-labelledby="exercise-guide-title">
+				<div class="dialog-head"><h2 id="exercise-guide-title"></h2><button type="button" data-close>Done</button></div>
+				<div class="dialog-body">
+					<div class="body-views">
+						<figure><div id="body-front"></div><figcaption class="muted">Front</figcaption></figure>
+						<figure><div id="body-back"></div><figcaption class="muted">Back</figcaption></figure>
+					</div>
+					<dl class="muscle-key">
+						<div><dt class="main-key">Main muscles</dt><dd id="main-muscles"></dd></div>
+						<div id="helping-row"><dt class="helping-key">Also working</dt><dd id="helping-muscles"></dd></div>
+					</dl>
+					<section class="part">
+					<h3>How to do it</h3>
+					<p id="exercise-guide-how"></p>
+					<p class="muted" id="exercise-guide-listed" hidden></p>
+					</section>
+					<section class="part" id="modifier-notes">
+					<h3>What the modifiers change</h3>
+					<dl class="modifier-notes" id="modifier-notes-list"></dl>
+					</section>
+				</div>
+			</dialog>
+
 			<!-- ── Guide ───────────────────────────── -->
 			<dialog id="guide" aria-labelledby="guide-title">
 				<div class="dialog-head"><h2 id="guide-title">Guide</h2><button type="button" data-close>Done</button></div>
@@ -241,7 +278,23 @@
 					<section class="part">
 					<h3>Kinds of exercise</h3>
 					<p><b>Weights</b> log weight and reps for each set. <b>Bodyweight</b> exercises, like push-ups or planks, log either reps or how many seconds you held, set by set. <b>Cardio</b> logs time, intensity and distance. <b>Yoga &amp; stretching</b> logs the total time, with the moves you did in the notes.</p>
-					<p>For a harder version of an exercise, like decline push-ups, add it as its own exercise. That way each one gets its own chart, and progress on one doesn't hide the other.</p>
+					</section>
+					<section class="part">
+					<h3>Modifiers</h3>
+					<p>Modifiers are for the different ways of doing an exercise, like <b>Incline</b>, <b>Dumbbell</b> or <b>One arm</b>, so your list can have one <b>Bench press</b> rather than six. Pick the exercise, tap <b>Modifiers</b>, and pick as many as you need, one from each group. Tap one again to take it off.</p>
+					<ul>
+						<li>You only see the ones that suit the exercise. One of your own that isn't in the list shows them all.</li>
+						<li>Next time, it starts with the modifiers you used last, and the weight and reps you last did with just those.</li>
+						<li><b>History</b> shows the full name, like <i>Incline dumbbell bench press</i>.</li>
+						<li><b>Progress</b> charts each combination on its own, so progress on one doesn't hide the other. Tap the picked one again to see them all together.</li>
+						<li>To add them to a past workout, tap Edit beside it.</li>
+					</ul>
+					</section>
+					<section class="part">
+					<h3>Descriptions and muscles</h3>
+					<p>An <b>(i)</b> beside an exercise opens how to do it, and a picture of the muscles it works: the darkest do most of the work, and the lighter ones help. It takes your modifiers into account, so an incline bench press shows more upper chest than a flat one.</p>
+					<p>It shows for exercises whose name matches the tracker's own list of about 70. Common spellings and short forms work too, like <i>RDL</i> or <i>DB bench press</i>. If yours has no (i), edit its name in Settings.</p>
+					<p>It's general information, and everyone's body is a little different. If something hurts, stop, and ask someone qualified.</p>
 					</section>
 					<section class="part">
 					<h3>Demo videos</h3>
@@ -314,6 +367,9 @@
 		</main>
 
 		<script src="/projects/assets/js/2026-12-23/dates.js"></script>  <!-- dates in numbers as yyyy-mm-dd -->
+		<script src="assets/js/exercises.js"></script>  <!-- the master list: descriptions, muscles and modifiers -->
+		<script src="assets/lib/body-highlighter/body-shapes.js"></script>  <!-- the shapes of the body -->
+		<script src="assets/js/body.js"></script>  <!-- draws them, with an exercise's muscles coloured in -->
 		<script src="assets/js/workouts.js"></script>
 
 		<script src="/projects/assets/js/2026-12-23/sync.js"></script>  <!-- saving and syncing: the Sheet, or a file on this computer -->

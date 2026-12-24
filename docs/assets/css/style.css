@@ -32,4 +32,36 @@
 .exercise-group h4 { margin: 1rem 0 0.3rem; font-size: 0.95rem; color: var(--text-muted); }
 .exercise-group:first-child h4 { margin-top: 0.6rem; }
 
+/* The exercise, with an (i) beside it when it's in the master list */
+.exercise-row { display: flex; align-items: center; gap: 0.5rem; }
+.exercise-row select { flex: 1; min-width: 0; }
+.exercise-row .icon-btn { width: 48px; min-height: 48px; border-radius: 24px; }
+.exercise-row .icon-btn svg { width: 24px; height: 24px; }
+
+/* Modifiers: closed until you want them */
+.modifiers { margin-bottom: 1.2rem; }
+.modifiers summary { padding: 0.3rem 0; cursor: pointer; font-size: 1rem; font-weight: 600; }
+.modifiers summary::marker { color: var(--brand); }
+.modifiers summary span { font-weight: 400; }
+.modifier-group { margin-top: 0.8rem; }
+.modifier-group legend { margin-bottom: 0.3rem; font-size: 0.95rem; font-weight: 400; color: var(--text-muted); }
+.modifier-group .choices { gap: 0.4rem; }
+.modifier-group .choices span { min-height: 40px; padding: 0 0.95rem; }
+
+/* What an exercise is: the body, front and back, and its muscles */
+.body-views { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; max-width: 26rem; margin: 0 auto; }
+.body-views figure { margin: 0; text-align: center; }
+.body { display: block; width: 100%; height: auto; }
+.rest-of-body { fill: color-mix(in srgb, var(--text) 13%, var(--bg)); }
+.muscle { fill: color-mix(in srgb, var(--brand) 15%, var(--bg)); }
+.helping-muscle { fill: color-mix(in srgb, var(--brand) 50%, var(--bg)); }
+.main-muscle { fill: var(--brand); }
+.muscle-key { display: grid; gap: 0.7rem; margin: 1rem 0 0; }
+.muscle-key dt, .modifier-notes dt { font-weight: 600; }
+.muscle-key dt::before { content: ""; display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.5rem; border-radius: 4px; vertical-align: -0.08rem; background: var(--brand); }
+.muscle-key .helping-key::before { background: color-mix(in srgb, var(--brand) 50%, var(--bg)); }
+.muscle-key dd, .modifier-notes dd { margin: 0; }
+.modifier-notes { margin: 0.4rem 0 0; }
+.modifier-notes dd + dt { margin-top: 0.7rem; }
+
 }
