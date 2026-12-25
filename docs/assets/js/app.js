@@ -1,4 +1,4 @@
-(function () {
+Tracker.start(function () {
 	const { $, el, newId, today, growToFit, pencilButton, binButton, saved, saveRows, replaceRows, deleteRows, view, say, ask, askDelete, formProblem, connectionSettings, downloadCsv, keepSyncing } = Tracker;  // the parts every tracker shares
 	const STORAGE_KEY = 'workout-tracker';
 	const niceDate = date => Tracker.niceDate(date, { weekday: true });
@@ -724,4 +724,4 @@
 	showSync();
 	sync();
 	keepSyncing(syncer, () => data.lastSync);
-})();
+});

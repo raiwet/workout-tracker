@@ -1,6 +1,6 @@
 // The Workout Tracker's tests
 import fs from 'node:fs/promises';
-import { test, expect, trackerTests, stored, sheet, connect } from './.site/tests/kit/common.mjs';
+import { test, expect, trackerTests, stored, putStored, sheet, connect } from './.site/tests/kit/common.mjs';
 
 async function add(page, note) {
 	await page.click('label:has(input[value="log"])');
@@ -210,11 +210,9 @@ test('modifiers reach the Sheet and a second device, and an older Sheet gains th
 
 test('workouts saved on this device before there were modifiers still work', async ({ page }) => {
 	await page.goto('./');
-	await page.evaluate(() => {
-		const data = JSON.parse(localStorage.getItem('workout-tracker')) || { exercises: [{ name: 'Bench press', type: 'Weights', unit: '', video: '' }], queue: [], lastSync: 0 };
-		data.entries = { old1: { id: 'old1', date: '2026-11-01', exercise: 'Bench press', type: 'Weights', notes: 'From before', logged: '2026-11-01T12:00:00Z', sets: [{ weight: 40, unit: 'kg', reps: 10 }] } };
-		localStorage.setItem('workout-tracker', JSON.stringify(data));
-	});
+	const data = await stored(page, 'workout-tracker') || { exercises: [{ name: 'Bench press', type: 'Weights', unit: '', video: '' }], queue: [], lastSync: 0 };
+	data.entries = { old1: { id: 'old1', date: '2026-11-01', exercise: 'Bench press', type: 'Weights', notes: 'From before', logged: '2026-11-01T12:00:00Z', sets: [{ weight: 40, unit: 'kg', reps: 10 }] } };
+	await putStored(page, 'workout-tracker', data);
 	await page.reload();
 	await page.selectOption('#exercise', { label: 'Bench press' });
 	await expect(page.locator('#last-time')).toContainText('1 × 10 at 40 kg');
