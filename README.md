@@ -4,6 +4,15 @@ Log weights, bodyweight, cardio and yoga, with modifiers (incline, dumbbell, one
 
 Live at **[raiwet.ca/workout-tracker](https://raiwet.ca/workout-tracker/)**, served by GitHub Pages from `docs/`.
 
+## Before relying on it
+
+- **It isn't training or medical advice.** See a doctor before starting something new if you have a condition or an injury.
+- **The study findings are from summaries, and the rest is general training knowledge,** as set out below. Muscles worked vary with the person and how it's done.
+- **The demo videos are other people's,** on other sites. They can change or go away.
+- **A muscle picture shows which muscles, not how much.**
+- **What's only on the device can be lost.** An iPhone's or iPad's browser can erase it after about a week without a visit, unless the tool's on the Home Screen, which keeps a separate copy of its own. Connect a Sheet, or save a backup.
+- **Anyone with the Sheet's address and key, or its connection link, can read and change what's in it.** Treat them like a password.
+
 ## Files
 
 | File | What it is |
